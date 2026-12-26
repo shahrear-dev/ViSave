@@ -1,7 +1,6 @@
 package dev.shahrear.visave;
 
 import android.os.Bundle;
-import android.widget.ScrollView;
 
 import androidx.activity.EdgeToEdge;
 import androidx.annotation.LayoutRes;

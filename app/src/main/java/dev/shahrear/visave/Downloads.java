@@ -8,11 +8,8 @@ import android.os.Environment;
 import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.MutableLiveData;
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class Downloads extends AndroidViewModel {
     static final class Item {
@@ -54,7 +51,7 @@ public final class Downloads extends AndroidViewModel {
 
     void analyze(String text){
         if(message.getValue()==R.string.checking) return;
-        String link=ShareLink.fromText(text);
+        String link=ShareLink.fromText(text);lastUrl="";
         try { VideoSource.parse(link); }
         catch(IllegalArgumentException ex){message.setValue(R.string.bad_link);return;}
         lastUrl=link;

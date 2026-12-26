@@ -35,9 +35,9 @@ final class LibraryPage {
     }
     void clear(){selected.clear();a.refresh();}
     void toggle(Entry e){if(!selected.add(e.id))selected.remove(e.id);a.refresh();}
-    void confirm(List<Entry> files){
+    AlertDialog confirm(List<Entry> files){
         Set<String> ids=new HashSet<>();for(Entry e:files)ids.add(e.id);
-        new AlertDialog.Builder(a).setTitle(files.size()==1?"Delete video?":"Delete "+ids.size()+" videos?")
+        return new AlertDialog.Builder(a).setTitle(files.size()==1?"Delete video?":"Delete "+ids.size()+" videos?")
                 .setMessage("This removes the selected files from storage. Download history will stay.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Delete",(dialog,id)->{
                     m.ledger.delete(ids);selected.clear();

@@ -10,7 +10,6 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import java.io.*;
-import java.util.concurrent.TimeUnit;
 
 @RunWith(AndroidJUnit4.class)
 public class ScreenTest {
@@ -21,6 +20,21 @@ public class ScreenTest {
         if(screen==null)return;
         try(FileOutputStream out=ins.getTargetContext().openFileOutput(title+".png",0)){
             screen.compress(Bitmap.CompressFormat.PNG,100,out);
+        }
+    }
+    @Test public void switchTheme() throws Exception{
+        try(ActivityScenario<SettingsActivity> screen=ActivityScenario.launch(SettingsActivity.class)){
+            int[] buttons={R.id.dark,R.id.light,R.id.automatic};
+            int[] modes={2,1,-1};
+            for(int i=0;i<buttons.length;i++){
+                int index=i;
+                screen.onActivity(a->a.findViewById(buttons[index]).performClick());
+                Thread.sleep(600);
+                screen.onActivity(a->{
+                    assertEquals(modes[index],a.getSharedPreferences("appearance",0).getInt("mode",0));
+                    assertTrue(((RadioButton)a.findViewById(buttons[index])).isChecked());
+                });
+            }
         }
     }
     @Test public void navigationAndQueue() throws Exception{

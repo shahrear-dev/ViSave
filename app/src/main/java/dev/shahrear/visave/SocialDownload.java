@@ -95,7 +95,7 @@ public final class SocialDownload extends Worker {
         previous = -1;
         YoutubeDLRequest req=request(url,dir,combinedOnly,getInputData().getString("selector"));
         YoutubeDL.INSTANCE.execute(req,key,(progress,eta,line)->{
-            if(line==null || !line.startsWith("VS|") || isStopped()) return Unit.INSTANCE;
+            if(line==null || !line.trim().startsWith("VS|") || isStopped()) return Unit.INSTANCE;
             String[] p=line.split("[|]");
             if(p.length!=6) return Unit.INSTANCE;
             long bytes=number(p[1]),total=number(p[2]),now=android.os.SystemClock.elapsedRealtime();

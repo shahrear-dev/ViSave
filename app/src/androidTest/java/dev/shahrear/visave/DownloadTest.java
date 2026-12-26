@@ -60,6 +60,10 @@ public class DownloadTest {
                         Entry video=a.data.files.stream().filter(e->e.dm==item.id).findFirst().get();
                         a.library.toggle(video);
                         assertEquals(1,a.library.selected.size());
+                        androidx.appcompat.app.AlertDialog dialog=a.library.confirm(java.util.Collections.singletonList(video));
+                        assertTrue(dialog.isShowing());
+                        assertEquals("Delete",dialog.getButton(-1).getText().toString());
+                        dialog.getButton(-2).performClick();
                         a.library.clear();
                         a.findViewById(R.id.history).performClick();
                         assertTrue(a.data.attempts.stream().anyMatch(e->e.dm==item.id && e.state(Entry.DONE)));
