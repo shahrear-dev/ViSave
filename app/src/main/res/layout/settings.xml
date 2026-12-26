@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <TextView style="@style/ScreenHeading" android:text="@string/settings" />
+
+    <LinearLayout style="@style/Panel">
+        <TextView style="@style/PanelTitle" android:text="@string/appearance" />
+        <RadioGroup
+            android:id="@+id/appearance"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <RadioButton android:id="@+id/automatic" style="@style/ThemeChoice"
+                android:text="@string/automatic" />
+            <RadioButton android:id="@+id/light" style="@style/ThemeChoice"
+                android:text="@string/light" />
+            <RadioButton android:id="@+id/dark" style="@style/ThemeChoice"
+                android:text="@string/dark" />
+        </RadioGroup>
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/back"
+        style="@style/NavButton"
+        android:text="@string/back" />
+</LinearLayout>

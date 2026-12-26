@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:name=".ViSaveApp" android:label="@string/app_name" android:theme="@style/Theme.ViSave">
+        <activity android:name=".SettingsActivity" android:exported="false"
+            android:label="@string/settings" />
+        <activity android:name=".DashboardActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

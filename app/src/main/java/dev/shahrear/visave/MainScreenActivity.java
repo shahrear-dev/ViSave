@@ -1,0 +1,32 @@
+package dev.shahrear.visave;
+
+import android.os.Bundle;
+import android.widget.ScrollView;
+
+import androidx.activity.EdgeToEdge;
+import androidx.annotation.LayoutRes;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+
+abstract class MainScreenActivity extends AppCompatActivity {
+    @LayoutRes abstract int contentLayout();
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        EdgeToEdge.enable(this);
+        setContentView(R.layout.main_screen);
+        ScrollView content = findViewById(R.id.screen_content);
+        getLayoutInflater().inflate(contentLayout(), content, true);
+
+        // Reserve system bars and cutouts once for the content and footer together.
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main_screen), (view, insets) -> {
+            Insets safe = insets.getInsets(WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+            return insets;
+        });
+    }
+}
