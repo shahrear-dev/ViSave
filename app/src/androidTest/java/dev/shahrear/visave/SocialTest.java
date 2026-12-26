@@ -52,7 +52,7 @@ public class SocialTest {
         }
     }
 
-    // Only test standalone video tracks. These temporary test files never leave the emulator.
+    // Use the normal selector for speech clips. Discard all downloaded files on the emulator.
     private void checkPublicDownload(String url) throws Exception {
         Context app = ApplicationProvider.getApplicationContext();
         Intent intent = new Intent(app, DashboardActivity.class).setAction(Intent.ACTION_SEND)
@@ -63,9 +63,27 @@ public class SocialTest {
         try (ActivityScenario<DashboardActivity> screen = ActivityScenario.launch(intent)) {
             screen.onActivity(a -> assertEquals(link.url,
                     ((EditText)a.findViewById(R.id.video_link)).getText().toString()));
+            boolean pictureOnly = link.site.equals("Facebook") || link.site.equals("Instagram");
+            if (link.site.equals("TikTok")) {
+                SocialDownload.initialize(app);
+                YoutubeDLRequest probe = new YoutubeDLRequest(link.url)
+                        .addOption("--simulate").addOption("--no-playlist")
+                        .addOption("--socket-timeout", 15).addOption("--print", "%(track)s");
+                try {
+                    String track = YoutubeDL.INSTANCE.execute(probe, null, null).getOut().trim();
+                    if (!track.toLowerCase(java.util.Locale.ROOT).startsWith("original sound")) {
+                        Log.i("ViSaveProbe", "TikTok original speech not confirmed. Testing standalone video only.");
+                        pictureOnly = true;
+                    }
+                } catch (Exception e) {
+                    String type = SocialDownload.classify(String.valueOf(e.getMessage()), "fetch");
+                    Log.i("ViSaveProbe", "TikTok NO_FILE " + type);
+                    org.junit.Assume.assumeTrue("External service returned " + type, false);
+                }
+            }
             OneTimeWorkRequest job = new OneTimeWorkRequest.Builder(SocialDownload.class)
                     .setInputData(new Data.Builder().putString("site", link.site)
-                            .putBoolean("pictureOnly", true).putString("url", link.url).build())
+                            .putBoolean("pictureOnly", pictureOnly).putString("url", link.url).build())
                     .addTag(SocialDownload.TAG).addTag("site:" + link.site).build();
             manager.enqueue(job).getResult().get();
             long until = SystemClock.elapsedRealtime() + 115000;
@@ -85,7 +103,8 @@ public class SocialTest {
                     player.setDataSource(app, video);
                     long ms = Long.parseLong(player.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
                     assertTrue(ms > 0);
-                    assertNotEquals("yes", player.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
+                    boolean audio = "yes".equals(player.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
+                    if (pictureOnly) assertFalse(audio);
                     long bytes;
                     try (android.content.res.AssetFileDescriptor fd = app.getContentResolver().openAssetFileDescriptor(video, "r")) {
                         bytes = fd.getLength();
@@ -96,7 +115,7 @@ public class SocialTest {
                         assertNotNull("No frame at " + time, picture);
                         picture.recycle();
                     }
-                    Log.i("ViSaveProbe", link.site + " SAVED_AND_DECODED bytes=" + bytes + " ms=" + ms + " frames=3");
+                    Log.i("ViSaveProbe", link.site + " SAVED_AND_DECODED bytes=" + bytes + " ms=" + ms + " frames=3 audio=" + audio);
                 } finally {
                     player.release();
                     app.getContentResolver().delete(video, null, null);
