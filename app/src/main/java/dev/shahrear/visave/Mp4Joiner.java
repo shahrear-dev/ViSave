@@ -7,7 +7,7 @@ import androidx.media3.common.util.MediaFormatUtil;
 import androidx.media3.container.Mp4OrientationData;
 import androidx.media3.muxer.Mp4Muxer;
 import androidx.media3.muxer.Muxer;
-import androidx.media3.muxer.MuxerException;
+import androidx.media3.muxer.Muxer.MuxerException;
 import java.io.FileOutputStream;
 import java.io.File;
 import java.io.IOException;
