@@ -98,8 +98,7 @@ public final class Downloads extends AndroidViewModel {
         database.execute(() -> {
             List<Item> list = new ArrayList<>();
             int finished = 0;
-            try (Cursor c = manager.query(new DownloadManager.Query()
-                    .orderBy(DownloadManager.COLUMN_LAST_MODIFIED_TIMESTAMP, DownloadManager.Query.ORDER_DESCENDING))) {
+            try (Cursor c = manager.query(new DownloadManager.Query())) {
                 if (c != null) while (c.moveToNext()) {
                     Item item = new Item(c);
                     if (item.active() || finished++ < 12) list.add(item);
