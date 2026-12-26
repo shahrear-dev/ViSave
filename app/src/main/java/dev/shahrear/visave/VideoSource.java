@@ -13,7 +13,7 @@ import okhttp3.Request;
 import okhttp3.Response;
 
 final class VideoSource {
-    static final String AGENT = "ViSave/0.4 (Android)";
+    static final String AGENT = "ViSave/0.5 (Android)";
     static final OkHttpClient CLIENT = new OkHttpClient.Builder()
             .followSslRedirects(false)
             .connectTimeout(10, TimeUnit.SECONDS)

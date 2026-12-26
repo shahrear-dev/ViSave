@@ -14,7 +14,6 @@ import android.provider.MediaStore;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.FileProvider;
 import androidx.work.*;
-import com.yausername.ffmpeg.FFmpeg;
 import com.yausername.youtubedl_android.YoutubeDL;
 import com.yausername.youtubedl_android.YoutubeDLRequest;
 import java.io.*;
@@ -61,13 +60,12 @@ public final class SocialDownload extends Worker {
 
     static void initialize(Context context) throws Exception {
         YoutubeDL.INSTANCE.init(context);
-        FFmpeg.INSTANCE.init(context);
     }
 
-    static YoutubeDLRequest request(String url, File dir, boolean pictureOnly) {
-        String format = pictureOnly
-                ? "bv[acodec=none][ext=mp4]/bv[acodec=none]"
-                : "b[ext=mp4][height<=1080]/bv[ext=mp4][height<=1080]+ba[ext=m4a]/b[ext=mp4]/b/bv[ext=mp4]/bv";
+    static YoutubeDLRequest request(String url, File dir) {
+        // Prefer H.264/AAC. The wrapper leaves DASH component files for Android to mux.
+        String format = "bv[ext=mp4][vcodec^=avc][height<=1080]+ba[ext=m4a]/"
+                + "b[ext=mp4][height<=1080]/bv[ext=mp4][height<=1080]+ba[ext=m4a]/b[ext=mp4]/b";
         return new YoutubeDLRequest(url)
                 .addOption("--ignore-config").addOption("--no-playlist")
                 .addOption("--playlist-items", "1").addOption("--no-mtime")
@@ -76,7 +74,7 @@ public final class SocialDownload extends Worker {
                 .addOption("--socket-timeout", 18).addOption("--retries", 2)
                 .addOption("--fragment-retries", 2).addOption("--abort-on-unavailable-fragments")
                 .addOption("-f", format)
-                .addOption("--merge-output-format", "mp4")
+                .addOption("--no-abort-on-error").addOption("--fixup", "never")
                 .addOption("-o", new File(dir, "video.%(ext)s").getAbsolutePath());
     }
 
@@ -100,8 +98,7 @@ public final class SocialDownload extends Worker {
             if (isStopped()) return Result.failure();
             if (!dir.isDirectory() && !dir.mkdirs()) return failure("storage");
             phase = "fetch";
-            boolean pictureOnly = getInputData().getBoolean("pictureOnly", false);
-            YoutubeDL.INSTANCE.execute(request(url, dir, pictureOnly), key, (progress, eta, line) -> {
+            YoutubeDL.INSTANCE.execute(request(url, dir), key, (progress, eta, line) -> {
                 int value = Math.min(100, progress.intValue());
                 if (value >= 0 && value != previous && !isStopped()) {
                     previous = value;
@@ -111,10 +108,24 @@ public final class SocialDownload extends Worker {
             });
             if (isStopped()) return Result.failure();
             File[] videos = dir.listFiles((parent, name) -> name.matches("video[.](mp4|webm|mkv|mov|m4v|3gp)"));
-            if (videos == null || videos.length != 1 || videos[0].length() == 0) return failure("fetch");
-            File file = videos[0];
+            File file;
+            boolean joined = false;
+            if (videos != null && videos.length == 1) {
+                file = videos[0];
+            } else {
+                File[] pictures = dir.listFiles((d, name) -> name.matches("video[.]f.+[.]mp4"));
+                File[] sounds = dir.listFiles((d, name) -> name.matches("video[.]f.+[.]m4a"));
+                if (pictures == null || pictures.length != 1) return failure("fetch");
+                if (sounds == null || sounds.length != 1) return failure("audio");
+                phase = "join";
+                setProgressAsync(new Data.Builder().putInt("percent", 102).build());
+                file = new File(dir, "video.mp4");
+                Mp4Joiner.join(pictures[0], sounds[0], file, this::isStopped);
+                joined = true;
+            }
+            if (isStopped()) return Result.failure();
             phase = "decode";
-            VideoCheck.verify(file);
+            if (!VideoCheck.verify(file)) return failure("audio");
             phase = "storage";
             setProgressAsync(new Data.Builder().putInt("percent", 101).build());
             String ext = file.getName().substring(6);
@@ -123,7 +134,7 @@ public final class SocialDownload extends Worker {
             String name = site + "-" + System.currentTimeMillis() + "-" + key.substring(0,4) + "." + ext;
             Uri uri = publish(file, name, mime);
             return Result.success(new Data.Builder().putString("uri", uri.toString())
-                    .putString("name", name).putString("mime", mime).build());
+                    .putString("name", name).putString("mime", mime).putBoolean("joined", joined).build());
         } catch (Exception e) {
             return failure(classify(String.valueOf(e.getMessage()), phase));
         } finally {

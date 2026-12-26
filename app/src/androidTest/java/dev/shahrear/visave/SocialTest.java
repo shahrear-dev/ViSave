@@ -18,7 +18,7 @@ import org.junit.runner.RunWith;
 
 @RunWith(AndroidJUnit4.class)
 public class SocialTest {
-    @Test public void receiveShareAndSaveSampleThroughNativeWorker() throws Exception {
+    @Test public void receiveShareAndCheckExtractors() throws Exception {
         Context app = ApplicationProvider.getApplicationContext();
         Intent share = new Intent(app, DashboardActivity.class).setAction(Intent.ACTION_SEND)
                 .setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Watch https://youtu.be/jNQXAC9IVRw?si=x")
@@ -31,28 +31,10 @@ public class SocialTest {
                     null, null).getOut().toLowerCase(java.util.Locale.ROOT);
             for (String site : new String[]{"youtube", "facebook", "instagram", "tiktok"})
                 assertTrue(site, extractors.contains(site));
-            WorkManager manager = WorkManager.getInstance(app);
-            OneTimeWorkRequest work = new OneTimeWorkRequest.Builder(SocialDownload.class)
-                    .setInputData(new Data.Builder().putString("url", app.getString(R.string.sample_url))
-                            .putString("site", "Sample").build()).build();
-            manager.enqueue(work).getResult().get();
-            long until = SystemClock.elapsedRealtime() + 75000;
-            while (SystemClock.elapsedRealtime() < until) {
-                WorkInfo info = manager.getWorkInfoById(work.getId()).get();
-                if (!info.getState().isFinished()) { Thread.sleep(1000); continue; }
-                assertEquals(info.getOutputData().getString("error"), WorkInfo.State.SUCCEEDED, info.getState());
-                MediaMetadataRetriever player = new MediaMetadataRetriever();
-                try {
-                    player.setDataSource(app, Uri.parse(info.getOutputData().getString("uri")));
-                    assertNotNull(player.getFrameAtTime(0));
-                } finally { player.release(); }
-                return;
-            }
-            fail("Native video transfer timed out");
         }
     }
 
-    // Use the normal selector for speech clips. Discard all downloaded files on the emulator.
+    // Run the Dashboard action against public spoken clips. Remove all test downloads.
     private void checkPublicDownload(String url) throws Exception {
         Context app = ApplicationProvider.getApplicationContext();
         Intent intent = new Intent(app, DashboardActivity.class).setAction(Intent.ACTION_SEND)
@@ -63,7 +45,7 @@ public class SocialTest {
         try (ActivityScenario<DashboardActivity> screen = ActivityScenario.launch(intent)) {
             screen.onActivity(a -> assertEquals(link.url,
                     ((EditText)a.findViewById(R.id.video_link)).getText().toString()));
-            boolean pictureOnly = link.site.equals("Facebook") || link.site.equals("Instagram");
+
             if (link.site.equals("TikTok")) {
                 SocialDownload.initialize(app);
                 YoutubeDLRequest probe = new YoutubeDLRequest(link.url)
@@ -72,8 +54,8 @@ public class SocialTest {
                 try {
                     String track = YoutubeDL.INSTANCE.execute(probe, null, null).getOut().trim();
                     if (!track.toLowerCase(java.util.Locale.ROOT).startsWith("original sound")) {
-                        Log.i("ViSaveProbe", "TikTok original speech not confirmed. Testing standalone video only.");
-                        pictureOnly = true;
+                        Log.i("ViSaveProbe", "TikTok NO_FILE original speech not confirmed");
+                        org.junit.Assume.assumeTrue("No verified spoken clip", false);
                     }
                 } catch (Exception e) {
                     String type = SocialDownload.classify(String.valueOf(e.getMessage()), "fetch");
@@ -81,14 +63,13 @@ public class SocialTest {
                     org.junit.Assume.assumeTrue("External service returned " + type, false);
                 }
             }
-            OneTimeWorkRequest job = new OneTimeWorkRequest.Builder(SocialDownload.class)
-                    .setInputData(new Data.Builder().putString("site", link.site)
-                            .putBoolean("pictureOnly", pictureOnly).putString("url", link.url).build())
-                    .addTag(SocialDownload.TAG).addTag("site:" + link.site).build();
-            manager.enqueue(job).getResult().get();
+            screen.onActivity(a -> a.findViewById(R.id.download).performClick());
             long until = SystemClock.elapsedRealtime() + 115000;
+            String jobName = SocialDownload.TAG + ":" + link.url;
             while (SystemClock.elapsedRealtime() < until) {
-                WorkInfo info = manager.getWorkInfoById(job.getId()).get();
+                java.util.List<WorkInfo> jobs = manager.getWorkInfosForUniqueWork(jobName).get();
+                if (jobs.isEmpty()) { Thread.sleep(500); continue; }
+                WorkInfo info = jobs.get(0);
                 if (!info.getState().isFinished()) { Thread.sleep(750); continue; }
                 String error = info.getOutputData().getString("error");
                 if (info.getState() != WorkInfo.State.SUCCEEDED) {
@@ -104,7 +85,9 @@ public class SocialTest {
                     long ms = Long.parseLong(player.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
                     assertTrue(ms > 0);
                     boolean audio = "yes".equals(player.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
-                    if (pictureOnly) assertFalse(audio);
+                    assertTrue("Missing audio on " + link.site, audio);
+                    int audible = SoundProbe.check(app, video);
+                    assertTrue("Silent audio on " + link.site, audible > 200);
                     long bytes;
                     try (android.content.res.AssetFileDescriptor fd = app.getContentResolver().openAssetFileDescriptor(video, "r")) {
                         bytes = fd.getLength();
@@ -115,14 +98,15 @@ public class SocialTest {
                         assertNotNull("No frame at " + time, picture);
                         picture.recycle();
                     }
-                    Log.i("ViSaveProbe", link.site + " SAVED_AND_DECODED bytes=" + bytes + " ms=" + ms + " frames=3 audio=" + audio);
+                    Log.i("ViSaveProbe", link.site + " SAVED_AND_DECODED bytes=" + bytes + " ms=" + ms + " frames=3 audio=" + audio
+                            + " audible_samples=" + audible + " joined=" + info.getOutputData().getBoolean("joined", false));
                 } finally {
                     player.release();
                     app.getContentResolver().delete(video, null, null);
                 }
                 return;
             }
-            manager.cancelWorkById(job.getId());
+            manager.cancelUniqueWork(jobName);
             Log.i("ViSaveProbe", link.site + " TIMEOUT");
             fail("Public download timed out");
         }
@@ -134,7 +118,7 @@ public class SocialTest {
         checkPublicDownload("https://www.facebook.com/cnn/videos/10155529876156509/");
     }
     @Test public void instagramPublicDownload() throws Exception {
-        checkPublicDownload("https://www.instagram.com/reel/Chunk8-jurw/");
+        checkPublicDownload("https://www.instagram.com/reel/DE-DISgytMe/");
     }
     @Test public void tiktokPublicDownload() throws Exception {
         checkPublicDownload("https://www.tiktok.com/@hankgreen1/video/7047596209028074758");

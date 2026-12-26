@@ -220,7 +220,7 @@ public final class DashboardActivity extends MainScreenActivity {
             name.setText(getString(R.string.social_label, site));
             if (state == WorkInfo.State.SUCCEEDED) {
                 name.setText(data.getString("name"));
-                status.setText(R.string.finished);
+                status.setText(R.string.av_saved);
                 action.setText(R.string.open_video);
                 action.setOnClickListener(v -> {
                     try {
@@ -240,12 +240,26 @@ public final class DashboardActivity extends MainScreenActivity {
                         "login".equals(error) ? R.string.social_login :
                         "limit".equals(error) ? R.string.social_limit :
                         "format".equals(error) ? R.string.social_format :
+                        "audio".equals(error) ? R.string.missing_audio :
+                        "join".equals(error) ? R.string.join_failed :
                         "decode".equals(error) ? R.string.social_decode :
                         "blocked".equals(error) ? R.string.social_blocked :
                         "engine".equals(error) ? R.string.social_engine : R.string.social_failed);
-                action.setText(R.string.retry);
+                boolean official = "YouTube".equals(site) && ("verification".equals(error)
+                        || "login".equals(error) || "blocked".equals(error) || "ip".equals(error));
+                action.setText(official ? R.string.open_youtube : R.string.retry);
                 action.setOnClickListener(v -> {
                     String url = data.getString("url");
+                    if (official && url != null) {
+                        try {
+                            ShareLink link = ShareLink.parse(url);
+                            if (link != null && link.site.equals("YouTube"))
+                                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link.url)));
+                        } catch (RuntimeException unavailable) {
+                            Toast.makeText(this, R.string.cant_open, Toast.LENGTH_LONG).show();
+                        }
+                        return;
+                    }
                     if (url != null) begin(url, -1);
                     else model.message.setValue(R.string.social_not_video);
                 });
@@ -255,6 +269,7 @@ public final class DashboardActivity extends MainScreenActivity {
                 if (percent >= 0 && percent <= 100) bar.setProgress(percent);
                 if (state == WorkInfo.State.ENQUEUED) status.setText(R.string.social_wait);
                 else if (percent < 0) status.setText(R.string.social_fetch);
+                else if (percent == 102) status.setText(R.string.joining);
                 else if (percent == 101) status.setText(R.string.social_publish);
                 else status.setText(getString(R.string.social_progress, percent));
                 action.setText(R.string.cancel_download);

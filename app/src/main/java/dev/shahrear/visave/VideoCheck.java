@@ -8,7 +8,7 @@ import java.io.IOException;
 final class VideoCheck {
     private VideoCheck() {}
 
-    static void verify(File file) throws IOException {
+    static boolean verify(File file) throws IOException {
         MediaMetadataRetriever media = new MediaMetadataRetriever();
         try {
             media.setDataSource(file.getAbsolutePath());
@@ -20,6 +20,7 @@ final class VideoCheck {
             Bitmap frame = media.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
             if (frame == null) throw new IOException("Cannot decode saved video");
             frame.recycle();
+            return "yes".equals(media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
         } finally {
             media.release();
         }
