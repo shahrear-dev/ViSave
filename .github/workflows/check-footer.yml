@@ -17,3 +17,17 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest
+      - name: Verify and package the Android test build
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk ViSave.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --verbose ViSave.apk
+          "$tools/aapt" dump badging ViSave.apk | grep -E '^(package:|sdkVersion:|targetSdkVersion:|launchable-activity:)'
+          sha256sum ViSave.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ViSave-Android-test
+          path: ViSave.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
