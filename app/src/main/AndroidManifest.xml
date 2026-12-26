@@ -2,9 +2,18 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <application android:name=".ViSaveApp" android:label="@string/app_name"
         android:allowBackup="false" android:usesCleartextTraffic="false"
         android:theme="@style/Theme.ViSave" android:icon="@drawable/ic_visave">
+        <service android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync" />
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.saved" android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/saved_files" />
+        </provider>
         <activity android:name=".SettingsActivity" android:exported="false"
             android:label="@string/settings" />
         <activity android:name=".DashboardActivity" android:exported="true"

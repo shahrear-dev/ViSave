@@ -25,13 +25,16 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.lifecycle.ViewModelProvider;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.ArrayList;
+import androidx.work.WorkInfo;
+import androidx.work.WorkManager;
+import androidx.work.Data;
 
 public final class DashboardActivity extends MainScreenActivity {
     private EditText input;
     private LinearLayout transfers;
     private Downloads model;
+    private LinearLayout social;
     private String pendingLink;
     private long pendingRetry = -1;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -49,6 +52,9 @@ public final class DashboardActivity extends MainScreenActivity {
         model = new ViewModelProvider(this).get(Downloads.class);
         input = findViewById(R.id.video_link);
         transfers = findViewById(R.id.transfers);
+        social = findViewById(R.id.social_transfers);
+        WorkManager.getInstance(this).getWorkInfosByTagLiveData(SocialDownload.TAG)
+                .observe(this, this::renderSocial);
         if (state != null) {
             pendingLink = state.getString("pendingLink");
             pendingRetry = state.getLong("pendingRetry", -1);
@@ -117,14 +123,14 @@ public final class DashboardActivity extends MainScreenActivity {
             model.message.setValue(R.string.no_clip);
             return;
         }
-        Matcher link = Pattern.compile("https://[^\\s<>\"]+", Pattern.CASE_INSENSITIVE).matcher(text);
-        input.setText(link.find() ? link.group() : text.toString().trim());
+        input.setText(ShareLink.fromText(text));
         input.setSelection(0);
         model.message.setValue(0);
     }
 
     private void begin(String link, long retryId) {
         if (model.message.getValue() == R.string.checking) return;
+        link = ShareLink.fromText(link);
         try {
             VideoSource.parse(link);
         } catch (IllegalArgumentException e) {
@@ -145,7 +151,7 @@ public final class DashboardActivity extends MainScreenActivity {
 
     private void render(List<Downloads.Item> items) {
         handler.removeCallbacks(poll);
-        findViewById(R.id.empty).setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
+        findViewById(R.id.empty).setVisibility(items.isEmpty() && social.getChildCount() == 0 ? View.VISIBLE : View.GONE);
         while (transfers.getChildCount() > items.size())
             transfers.removeViewAt(transfers.getChildCount() - 1);
         boolean active = false;
@@ -184,6 +190,73 @@ public final class DashboardActivity extends MainScreenActivity {
         }
         if (model.message.getValue() == R.string.queued) model.message.setValue(0);
         if (active) handler.postDelayed(poll, 900);
+    }
+
+    private static String tag(WorkInfo job, String prefix) {
+        for (String tag : job.getTags()) if (tag.startsWith(prefix)) return tag.substring(prefix.length());
+        return "";
+    }
+
+    private void renderSocial(List<WorkInfo> jobs) {
+        List<WorkInfo> ordered = new ArrayList<>(jobs);
+        ordered.sort((a, b) -> {
+            int done = Boolean.compare(a.getState().isFinished(), b.getState().isFinished());
+            return done != 0 ? done : tag(b, "time:").compareTo(tag(a, "time:"));
+        });
+        int index = 0;
+        for (WorkInfo job : ordered) {
+            WorkInfo.State state = job.getState();
+            if (state == WorkInfo.State.CANCELLED) continue;
+            if (index >= 12 && state.isFinished()) break;
+            if (index == social.getChildCount()) getLayoutInflater().inflate(R.layout.transfer, social, true);
+            View row = social.getChildAt(index++);
+            String site = tag(job, "site:");
+            TextView name = row.findViewById(R.id.filename);
+            ProgressBar bar = row.findViewById(R.id.progress);
+            TextView status = row.findViewById(R.id.status);
+            Button action = row.findViewById(R.id.action);
+            Data data = job.getOutputData();
+            bar.setVisibility(state.isFinished() ? View.GONE : View.VISIBLE);
+            name.setText(getString(R.string.social_label, site));
+            if (state == WorkInfo.State.SUCCEEDED) {
+                name.setText(data.getString("name"));
+                status.setText(R.string.finished);
+                action.setText(R.string.open_video);
+                action.setOnClickListener(v -> {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW)
+                                .setDataAndType(Uri.parse(data.getString("uri")), data.getString("mime"))
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                    } catch (RuntimeException e) {
+                        Toast.makeText(this, R.string.cant_open, Toast.LENGTH_LONG).show();
+                    }
+                });
+            } else if (state == WorkInfo.State.FAILED) {
+                String error = data.getString("error");
+                status.setText("storage".equals(error) ? R.string.social_storage :
+                        "network".equals(error) ? R.string.offline :
+                        "blocked".equals(error) ? R.string.social_blocked :
+                        "engine".equals(error) ? R.string.social_engine : R.string.social_failed);
+                action.setText(R.string.retry);
+                action.setOnClickListener(v -> {
+                    String url = data.getString("url");
+                    if (url != null) begin(url, -1);
+                    else model.message.setValue(R.string.social_not_video);
+                });
+            } else {
+                int percent = job.getProgress().getInt("percent", -1);
+                bar.setIndeterminate(percent < 0 || percent > 100);
+                if (percent >= 0 && percent <= 100) bar.setProgress(percent);
+                if (state == WorkInfo.State.ENQUEUED) status.setText(R.string.social_wait);
+                else if (percent < 0) status.setText(R.string.social_fetch);
+                else if (percent == 101) status.setText(R.string.social_publish);
+                else status.setText(getString(R.string.social_progress, percent));
+                action.setText(R.string.cancel_download);
+                action.setOnClickListener(v -> WorkManager.getInstance(this).cancelWorkById(job.getId()));
+            }
+        }
+        while (social.getChildCount() > index) social.removeViewAt(index);
+        findViewById(R.id.empty).setVisibility(index == 0 && transfers.getChildCount() == 0 ? View.VISIBLE : View.GONE);
     }
 
     private void open(Downloads.Item item) {

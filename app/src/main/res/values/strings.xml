@@ -12,8 +12,8 @@
     <string name="dark">Dark</string>
     <string name="back">Back to Dashboard</string>
     <string name="new_download">Save a video</string>
-    <string name="video_hint">https://example.com/video.mp4</string>
-    <string name="guide">Paste a direct HTTPS link or a page with an embedded video file.</string>
+    <string name="video_hint">Paste a video link</string>
+    <string name="guide">Paste a public video link from YouTube, Facebook, Instagram or TikTok. Direct video links also work.</string>
     <string name="paste">Paste</string>
     <string name="sample">Try sample</string>
     <string name="sample_url" translatable="false">https://raw.githubusercontent.com/mdn/interactive-examples/13024db581b08fae11a0ca229497198b9b0534e7/live-examples/media/cc0-videos/flower.mp4</string>
@@ -39,4 +39,15 @@
     <string name="progress_known">%1$d%% · %2$s of %3$s</string>
     <string name="progress_unknown">%1$s downloaded</string>
     <string name="folder_hint">Only download videos you have permission to save.</string>
+    <string name="social_fetch">Finding a public video…</string>
+    <string name="social_wait">Queued · waiting for network</string>
+    <string name="social_publish">Saving to Downloads/ViSave…</string>
+    <string name="social_blocked">The platform requires sign-in or denied access. Try a public video that allows downloads.</string>
+    <string name="social_failed">No downloadable video found. Try the original public video URL.</string>
+    <string name="social_not_video">Use a link to one public video, reel or short.</string>
+    <string name="social_storage">Could not save this video. Check available space and try again.</string>
+    <string name="social_label">%1$s video</string>
+    <string name="social_progress">Downloading · %1$d%%</string>
+    <string name="social_notify">Video downloads</string>
+    <string name="social_engine">Video tools could not start on this device.</string>
 </resources>

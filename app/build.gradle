@@ -7,11 +7,22 @@ android {
     compileSdk 35
     defaultConfig {
         applicationId 'dev.shahrear.visave'
-        minSdk 23
+        minSdk 24
         targetSdk 35
-        versionCode 2
-        versionName '0.2'
+        versionCode 3
+        versionName '0.3'
+        ndk {
+            if (project.hasProperty('phoneBuild')) abiFilters 'arm64-v8a', 'armeabi-v7a'
+            else abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+        }
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += ['**/libpython*.so', '**/libffmpeg*.so', '**/libqjs.so']
+        }
+        resources.excludes += ['META-INF/DEPENDENCIES', 'META-INF/INDEX.LIST']
     }
     compileOptions {
         coreLibraryDesugaringEnabled true
@@ -22,6 +33,10 @@ android {
 }
 
 dependencies {
+    implementation 'androidx.work:work-runtime:2.10.0'
+    implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
+    implementation 'io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1'
+    implementation 'com.fasterxml.jackson.core:jackson-databind:2.18.3'
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'
     implementation 'androidx.lifecycle:lifecycle-livedata:2.8.7'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'

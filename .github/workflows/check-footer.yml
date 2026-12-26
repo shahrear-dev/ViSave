@@ -16,7 +16,19 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest
+      - name: Bundle the stable official yt-dlp executable and verify its release digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/yt-dlp/yt-dlp/releases/latest > "$RUNNER_TEMP/release.json"
+          asset=$(jq -ce '.assets[] | select(.name=="yt-dlp")' "$RUNNER_TEMP/release.json")
+          mkdir -p app/src/main/res/raw
+          file=app/src/main/res/raw/ytdlp
+          curl -fsSL --retry 3 "$(jq -r .browser_download_url <<< "$asset")" -o "$file"
+          digest=$(jq -r .digest <<< "$asset")
+          echo "${digest#sha256:}  $file" | sha256sum --check -
+          jq -r .tag_name "$RUNNER_TEMP/release.json"
+      - run: ./gradlew --no-daemon -PphoneBuild :app:assembleDebug :app:testDebugUnitTest
       - name: Verify and package the Android test build
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk ViSave.apk
@@ -24,11 +36,41 @@ jobs:
           "$tools/apksigner" verify --verbose ViSave.apk
           "$tools/aapt" dump badging ViSave.apk | grep -E '^(package:|sdkVersion:|targetSdkVersion:|launchable-activity:)'
           sha256sum ViSave.apk
+          unzip -l ViSave.apk | grep -E 'lib/(arm64-v8a|armeabi-v7a)/lib(python|ffmpeg|qjs).so'
+          split -b 30M -d ViSave.apk ViSave.part
       - uses: actions/upload-artifact@v6
         with:
-          name: ViSave-Android-test
-          path: ViSave.apk
+          name: ViSave-phone-00
+          path: ViSave.part00
           if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ViSave-phone-01
+          path: ViSave.part01
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ViSave-phone-02
+          path: ViSave.part02
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ViSave-phone-03
+          path: ViSave.part03
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ViSave-phone-04
+          path: ViSave.part04
+          if-no-files-found: ignore
           compression-level: 0
           retention-days: 7
       - name: Enable Android emulator acceleration
@@ -44,4 +86,10 @@ jobs:
           arch: x86_64
           target: default
           disable-animations: true
-          script: ./gradlew :app:connectedDebugAndroidTest
+          script: |
+            ./gradlew :app:connectedDebugAndroidTest
+            adb logcat -d -s ViSaveProbe:I
+      - name: Show Android test results
+        if: always()
+        run: |
+          find app/build/outputs/androidTest-results -name '*.xml' -exec grep -E 'testcase |failure |ViSaveProbe' {} + || true

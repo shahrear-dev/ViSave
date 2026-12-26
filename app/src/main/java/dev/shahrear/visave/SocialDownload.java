@@ -1,0 +1,194 @@
+package dev.shahrear.visave;
+
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.pm.ServiceInfo;
+import android.media.MediaMetadataRetriever;
+import android.media.MediaScannerConnection;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
+import androidx.core.app.NotificationCompat;
+import androidx.core.content.FileProvider;
+import androidx.work.*;
+import com.yausername.ffmpeg.FFmpeg;
+import com.yausername.youtubedl_android.YoutubeDL;
+import com.yausername.youtubedl_android.YoutubeDLRequest;
+import java.io.*;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
+import kotlin.Unit;
+
+public final class SocialDownload extends Worker {
+    static final String TAG = "social-video";
+    private final Context app;
+    private final String key;
+    private volatile int previous = -1;
+
+    public SocialDownload(Context context, WorkerParameters params) {
+        super(context, params);
+        app = getApplicationContext();
+        key = getId().toString();
+    }
+
+    static void enqueue(Context context, ShareLink link) {
+        OneTimeWorkRequest work = new OneTimeWorkRequest.Builder(SocialDownload.class)
+                .setInputData(new Data.Builder().putString("url", link.url).putString("site", link.site).build())
+                .addTag(TAG).addTag("site:" + link.site).addTag("time:" + System.currentTimeMillis())
+                .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .keepResultsForAtLeast(7, TimeUnit.DAYS).build();
+        WorkManager.getInstance(context).enqueueUniqueWork(TAG + ":" + link.url, ExistingWorkPolicy.KEEP, work);
+    }
+
+    private ForegroundInfo foreground(String site) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            app.getSystemService(NotificationManager.class).createNotificationChannel(
+                    new NotificationChannel(TAG, app.getString(R.string.social_notify), NotificationManager.IMPORTANCE_LOW));
+        }
+        NotificationCompat.Builder note = new NotificationCompat.Builder(app, TAG)
+                .setSmallIcon(R.drawable.ic_visave).setContentTitle(app.getString(R.string.social_label, site))
+                .setContentText(app.getString(R.string.downloads)).setOngoing(true).setOnlyAlertOnce(true)
+                .setProgress(100, 0, true).addAction(0, app.getString(R.string.cancel_download),
+                        WorkManager.getInstance(app).createCancelPendingIntent(getId()));
+        int id = 1000 + (key.hashCode() & 0xfffff);
+        if (Build.VERSION.SDK_INT >= 29)
+            return new ForegroundInfo(id, note.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        return new ForegroundInfo(id, note.build());
+    }
+
+    static void initialize(Context context) throws Exception {
+        YoutubeDL.INSTANCE.init(context);
+        FFmpeg.INSTANCE.init(context);
+    }
+
+    static YoutubeDLRequest request(String url, File dir) {
+        return new YoutubeDLRequest(url)
+                .addOption("--ignore-config").addOption("--no-playlist")
+                .addOption("--playlist-items", "1").addOption("--no-mtime")
+                .addOption("--match-filter", "!is_live").addOption("--no-simulate")
+                .addOption("--newline").addOption("--no-color")
+                .addOption("--socket-timeout", 18).addOption("--retries", 2)
+                .addOption("--fragment-retries", 2).addOption("--abort-on-unavailable-fragments")
+                .addOption("-f", "b[ext=mp4][height<=1080]/bv[ext=mp4][height<=1080]+ba[ext=m4a]/b[ext=mp4]/b/bv[ext=mp4]/bv")
+                .addOption("--merge-output-format", "mp4")
+                .addOption("-o", new File(dir, "video.%(ext)s").getAbsolutePath());
+    }
+
+    private Result failure(String message) {
+        return Result.failure(new Data.Builder().putString("error", message)
+                .putString("url", getInputData().getString("url")).build());
+    }
+
+    @Override public Result doWork() {
+        String site = getInputData().getString("site");
+        String url = getInputData().getString("url");
+        File dir = new File(app.getCacheDir(), "video-" + key);
+        String phase = "engine";
+        try {
+            try {
+                setForegroundAsync(foreground(site)).get(12, TimeUnit.SECONDS);
+            } catch (java.util.concurrent.ExecutionException ignored) {
+                // Android may restrict foreground starts after the device reconnects.
+            }
+            initialize(app);
+            if (isStopped()) return Result.failure();
+            if (!dir.isDirectory() && !dir.mkdirs()) return failure("storage");
+            phase = "fetch";
+            YoutubeDL.INSTANCE.execute(request(url, dir), key, (progress, eta, line) -> {
+                int value = Math.min(100, progress.intValue());
+                if (value >= 0 && value != previous && !isStopped()) {
+                    previous = value;
+                    setProgressAsync(new Data.Builder().putInt("percent", value).build());
+                }
+                return Unit.INSTANCE;
+            });
+            if (isStopped()) return Result.failure();
+            File[] videos = dir.listFiles((parent, name) -> name.matches("video[.](mp4|webm|mkv|mov|m4v|3gp)"));
+            if (videos == null || videos.length != 1 || videos[0].length() == 0) return failure("fetch");
+            File file = videos[0];
+            MediaMetadataRetriever media = new MediaMetadataRetriever();
+            try {
+                media.setDataSource(file.getAbsolutePath());
+                if (!"yes".equals(media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)))
+                    return failure("fetch");
+            } finally { media.release(); }
+            phase = "storage";
+            setProgressAsync(new Data.Builder().putInt("percent", 101).build());
+            String ext = file.getName().substring(6);
+            String mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+            if (mime == null || !mime.startsWith("video/")) mime = "video/" + ext;
+            String name = site + "-" + System.currentTimeMillis() + "-" + key.substring(0,4) + "." + ext;
+            Uri uri = publish(file, name, mime);
+            return Result.success(new Data.Builder().putString("uri", uri.toString())
+                    .putString("name", name).putString("mime", mime).build());
+        } catch (Exception e) {
+            String cause = String.valueOf(e.getMessage()).toLowerCase(Locale.ROOT);
+            if (cause.contains("no space left")) return failure("storage");
+            if (cause.matches("(?s).*(login|sign in|cookies|private|forbidden|denied|not available in|403|429|restricted|blocked|captcha).*"))
+                return failure("blocked");
+            if (cause.matches("(?s).*(timed out|network is unreachable|name resolution|unable to resolve).*"))
+                return failure("network");
+            return failure(phase);
+        } finally {
+            File[] parts = dir.listFiles();
+            if (parts != null) for (File part : parts) part.delete();
+            dir.delete();
+        }
+    }
+
+    private Uri publish(File file, String name, String mime) throws IOException {
+        if (Build.VERSION.SDK_INT < 29) {
+            File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "ViSave");
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException();
+            File destination = new File(dir, name);
+            try {
+                copy(file, new FileOutputStream(destination));
+                Uri uri = FileProvider.getUriForFile(app, app.getPackageName() + ".saved", destination);
+                MediaScannerConnection.scanFile(app, new String[]{destination.getAbsolutePath()}, new String[]{mime}, null);
+                return uri;
+            } catch (IOException | RuntimeException e) {
+                destination.delete();
+                throw e;
+            }
+        }
+        ContentResolver resolver = app.getContentResolver();
+        ContentValues row = new ContentValues();
+        row.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+        row.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+        row.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ViSave");
+        row.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, row);
+        if (uri == null) throw new IOException();
+        try {
+            copy(file, resolver.openOutputStream(uri));
+            row.clear();
+            row.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            if (resolver.update(uri, row, null, null) != 1) throw new IOException();
+            return uri;
+        } catch (IOException | RuntimeException e) {
+            resolver.delete(uri, null, null);
+            throw e;
+        }
+    }
+
+    private void copy(File file, OutputStream stream) throws IOException {
+        if (stream == null) throw new IOException();
+        try (OutputStream out = stream; FileInputStream in = new FileInputStream(file)) {
+            byte[] buffer = new byte[65536];
+            int count;
+            while ((count = in.read(buffer)) != -1) {
+                if (isStopped()) throw new InterruptedIOException();
+                out.write(buffer, 0, count);
+            }
+        }
+    }
+
+    @Override public void onStopped() {
+        super.onStopped();
+        YoutubeDL.INSTANCE.destroyProcessById(key);
+    }
+}

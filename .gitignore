@@ -3,3 +3,4 @@
 *.iml
 local.properties
 build/
+/app/src/main/res/raw/ytdlp

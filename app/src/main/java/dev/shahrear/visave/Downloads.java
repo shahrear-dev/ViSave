@@ -50,6 +50,18 @@ public final class Downloads extends AndroidViewModel {
 
     void start(String link, long retryId) {
         if (message.getValue() == R.string.checking) return;
+        try {
+            ShareLink share = ShareLink.parse(link);
+            if (share != null) {
+                if (share.url.length() > 2500) throw new IllegalArgumentException();
+                SocialDownload.enqueue(getApplication(), share);
+                message.setValue(R.string.queued);
+                return;
+            }
+        } catch (IllegalArgumentException e) {
+            message.setValue(R.string.social_not_video);
+            return;
+        }
         message.setValue(R.string.checking);
         network.execute(() -> {
             try {

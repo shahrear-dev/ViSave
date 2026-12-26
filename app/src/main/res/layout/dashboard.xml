@@ -43,6 +43,8 @@
     <TextView style="@style/PanelTitle" android:text="@string/downloads"
         android:layout_marginTop="24dp" />
     <TextView android:id="@+id/empty" style="@style/Note" android:text="@string/empty" />
+    <LinearLayout android:id="@+id/social_transfers" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:orientation="vertical" />
     <LinearLayout android:id="@+id/transfers" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:orientation="vertical" />
     <Button android:id="@+id/open_downloads" style="@style/NavButton"
