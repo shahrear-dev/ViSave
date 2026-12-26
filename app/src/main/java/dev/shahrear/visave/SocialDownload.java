@@ -63,9 +63,11 @@ public final class SocialDownload extends Worker {
     }
 
     static YoutubeDLRequest request(String url, File dir, boolean combinedOnly) {
-        // Prefer H.264/AAC. The wrapper leaves DASH component files for Android to mux.
-        String format = combinedOnly ? "b[ext=mp4]/b" : "bv[ext=mp4][vcodec^=avc][height<=1080]+ba[ext=m4a]/"
-                + "b[ext=mp4][height<=1080]/bv[ext=mp4][height<=1080]+ba[ext=m4a]/b[ext=mp4]/b";
+        // A ready-to-play MP4 avoids downloading two extra streams and copying the result.
+        String combined = "b[ext=mp4][height<=?1080]/b[ext=mp4]";
+        String format = combinedOnly ? "b" : combined
+                + "/bv[ext=mp4][vcodec^=avc][height<=1080]+ba[ext=m4a]"
+                + "/bv[ext=mp4][height<=1080]+ba[ext=m4a]/b";
         return new YoutubeDLRequest(url)
                 .addOption("--ignore-config").addOption("--no-playlist")
                 .addOption("--playlist-items", "1").addOption("--no-mtime")

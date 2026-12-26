@@ -26,6 +26,22 @@ final class Mp4Joiner {
         throw new IOException("Missing " + prefix + " track");
     }
 
+    // Extractors can expose extra device-specific fields that the MP4 writer rejects.
+    // Copy only the track description and the codec initialization data.
+    private static MediaFormat outputFormat(MediaFormat source, boolean isVideo) {
+        String mime = source.getString(MediaFormat.KEY_MIME);
+        MediaFormat output = isVideo
+                ? MediaFormat.createVideoFormat(mime, source.getInteger(MediaFormat.KEY_WIDTH),
+                        source.getInteger(MediaFormat.KEY_HEIGHT))
+                : MediaFormat.createAudioFormat(mime, source.getInteger(MediaFormat.KEY_SAMPLE_RATE),
+                        source.getInteger(MediaFormat.KEY_CHANNEL_COUNT));
+        for (int i = 0; i < 3; i++) {
+            String key = "csd-" + i;
+            if (source.containsKey(key)) output.setByteBuffer(key, source.getByteBuffer(key).duplicate());
+        }
+        return output;
+    }
+
     static void join(File picture, File sound, File dest, BooleanSupplier cancelled) throws IOException {
         MediaExtractor video = new MediaExtractor();
         MediaExtractor audio = new MediaExtractor();
@@ -34,8 +50,8 @@ final class Mp4Joiner {
             MediaFormat vf = select(video, picture, "video/");
             MediaFormat af = select(audio, sound, "audio/");
             out = new MediaMuxer(dest.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-            int v = out.addTrack(vf);
-            int a = out.addTrack(af);
+            int v = out.addTrack(outputFormat(vf, true));
+            int a = out.addTrack(outputFormat(af, false));
             if (vf.containsKey(MediaFormat.KEY_ROTATION)) out.setOrientationHint(vf.getInteger(MediaFormat.KEY_ROTATION));
             out.start();
             ByteBuffer data = ByteBuffer.allocateDirect(4 * 1024 * 1024);

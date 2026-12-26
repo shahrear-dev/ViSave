@@ -98,6 +98,24 @@ public class SocialTest {
                         assertNotNull("No frame at " + time, picture);
                         picture.recycle();
                     }
+                    if (link.site.equals("Facebook")) {
+                        java.io.File src = new java.io.File(app.getCacheDir(), "combined-test.mp4");
+                        java.io.File dst = new java.io.File(app.getCacheDir(), "remux-test.mp4");
+                        try {
+                            try (java.io.InputStream in = app.getContentResolver().openInputStream(video);
+                                 java.io.FileOutputStream out = new java.io.FileOutputStream(src)) {
+                                byte[] buf = new byte[65536];
+                                for (int n; (n = in.read(buf)) >= 0;) out.write(buf, 0, n);
+                            }
+                            Mp4Joiner.join(src, src, dst, () -> false);
+                            assertTrue(VideoCheck.verify(dst));
+                            assertTrue(SoundProbe.check(app, Uri.fromFile(dst)) > 200);
+                            Log.i("ViSaveProbe", "Independent audio/video remux passed");
+                        } finally {
+                            src.delete();
+                            dst.delete();
+                        }
+                    }
                     Log.i("ViSaveProbe", link.site + " SAVED_AND_DECODED bytes=" + bytes + " ms=" + ms + " frames=3 audio=" + audio
                             + " audible_samples=" + audible + " joined=" + info.getOutputData().getBoolean("joined", false));
                 } finally {
