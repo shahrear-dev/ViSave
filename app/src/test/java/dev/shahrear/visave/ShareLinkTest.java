@@ -26,4 +26,24 @@ public class ShareLinkTest {
         assertThrows(IllegalArgumentException.class, () -> ShareLink.parse("https://instagram.com/profile/"));
         assertThrows(IllegalArgumentException.class, () -> ShareLink.parse("https://youtube.com/playlist?list=abc"));
     }
+    @Test public void youtubeEmbedAndAttribution() {
+        String expected = "https://www.youtube.com/watch?v=jNQXAC9IVRw";
+        assertEquals(expected, ShareLink.fromText("Watch “https://www.youtube-nocookie.com/embed/jNQXAC9IVRw”"));
+        assertEquals(expected, ShareLink.parse("https://youtube.com/attribution_link?u=%2Fwatch%3Fv%3DjNQXAC9IVRw%26t%3D10").url);
+        assertThrows(IllegalArgumentException.class, () -> ShareLink.parse("https://youtube.com:8443/watch?v=jNQXAC9IVRw"));
+    }
+    @Test public void tiktokCanonicalLinks() {
+        for (String path : new String[]{"m.tiktok.com/v/123456.html", "tiktok.com/player/v1/123456",
+                "www.tiktok.com/embed/v2/123456", "www.tiktokv.com/share/video/123456/", "tiktok.com/@/video/123456"})
+            assertEquals("https://www.tiktok.com/share/video/123456", ShareLink.parse("https://" + path).url);
+        assertEquals("https://www.tiktok.com/@test/video/123", ShareLink.fromText("see https://tiktok.com/@test/video/123?lang=en"));
+        assertEquals("https://www.tiktok.com/t/ABCD/", ShareLink.parse("https://tiktok.com/t/ABCD/?x=1").url);
+        assertThrows(IllegalArgumentException.class, () -> ShareLink.parse("https://www.tiktok.com/@test"));
+    }
+    @Test public void distinguishesGuestRestrictionsFromNetworkProblems() {
+        assertEquals("verification", SocialDownload.classify("Sign in to confirm you’re not a bot","fetch"));
+        assertEquals("ip", SocialDownload.classify("Your IP address is blocked from accessing this post","fetch"));
+        assertEquals("network", SocialDownload.classify("Request timed out","fetch"));
+        assertEquals("login", SocialDownload.classify("Login required", "fetch"));
+    }
 }

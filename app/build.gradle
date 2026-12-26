@@ -9,8 +9,8 @@ android {
         applicationId 'dev.shahrear.visave'
         minSdk 24
         targetSdk 35
-        versionCode 3
-        versionName '0.3'
+        versionCode 4
+        versionName '0.4'
         ndk {
             if (project.hasProperty('phoneBuild')) abiFilters 'arm64-v8a', 'armeabi-v7a'
             else abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'

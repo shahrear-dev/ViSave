@@ -52,26 +52,72 @@ public class SocialTest {
         }
     }
 
-    // Independent public-page diagnostics. Only request metadata, never download these videos.
-    @Test public void publicLinkDiagnostics() throws Exception {
+    // Only test standalone video tracks. These temporary test files never leave the emulator.
+    private void checkPublicDownload(String url) throws Exception {
         Context app = ApplicationProvider.getApplicationContext();
-        SocialDownload.initialize(app);
-        for (String url : new String[]{"https://youtu.be/jNQXAC9IVRw",
-                "https://www.facebook.com/cnn/videos/10155529876156509/",
-                "https://www.instagram.com/reel/Chunk8-jurw/",
-                "https://www.tiktok.com/@leenabhushan/video/6748451240264420610"}) {
-            ShareLink link = ShareLink.parse(url);
-            try {
-                YoutubeDLRequest request = new YoutubeDLRequest(link.url).addOption("--simulate")
-                        .addOption("--no-playlist").addOption("--socket-timeout", 8)
-                        .addOption("--extractor-retries", 0).addOption("--retries", 0)
-                        .addOption("--print", "%(extractor_key)s %(format_id)s");
-                String output = YoutubeDL.INSTANCE.execute(request, null, null).getOut();
-                Log.i("ViSaveProbe", link.site + " metadata: " + output.trim());
-            } catch (Exception e) {
-                String reason = String.valueOf(e.getMessage()).replaceAll("https?://[^\\s]+", "[URL]");
-                Log.i("ViSaveProbe", link.site + " unavailable: " + reason.substring(Math.max(0,reason.length()-350)).replace("\n"," "));
+        Intent intent = new Intent(app, DashboardActivity.class).setAction(Intent.ACTION_SEND)
+                .setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Watch " + url)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        ShareLink link = ShareLink.parse(url);
+        WorkManager manager = WorkManager.getInstance(app);
+        try (ActivityScenario<DashboardActivity> screen = ActivityScenario.launch(intent)) {
+            screen.onActivity(a -> assertEquals(link.url,
+                    ((EditText)a.findViewById(R.id.video_link)).getText().toString()));
+            OneTimeWorkRequest job = new OneTimeWorkRequest.Builder(SocialDownload.class)
+                    .setInputData(new Data.Builder().putString("site", link.site)
+                            .putBoolean("pictureOnly", true).putString("url", link.url).build())
+                    .addTag(SocialDownload.TAG).addTag("site:" + link.site).build();
+            manager.enqueue(job).getResult().get();
+            long until = SystemClock.elapsedRealtime() + 115000;
+            while (SystemClock.elapsedRealtime() < until) {
+                WorkInfo info = manager.getWorkInfoById(job.getId()).get();
+                if (!info.getState().isFinished()) { Thread.sleep(750); continue; }
+                String error = info.getOutputData().getString("error");
+                if (info.getState() != WorkInfo.State.SUCCEEDED) {
+                    Log.i("ViSaveProbe", link.site + " NO_FILE " + error);
+                    org.junit.Assume.assumeFalse("External service returned " + error,
+                            java.util.Arrays.asList("verification","login","ip","blocked","limit","format","network","fetch").contains(error));
+                    fail("Unexpected worker failure " + error);
+                }
+                Uri video = Uri.parse(info.getOutputData().getString("uri"));
+                MediaMetadataRetriever player = new MediaMetadataRetriever();
+                try {
+                    player.setDataSource(app, video);
+                    long ms = Long.parseLong(player.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
+                    assertTrue(ms > 0);
+                    assertNotEquals("yes", player.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
+                    long bytes;
+                    try (android.content.res.AssetFileDescriptor fd = app.getContentResolver().openAssetFileDescriptor(video, "r")) {
+                        bytes = fd.getLength();
+                        assertTrue(bytes > 0);
+                    }
+                    for (long time : new long[]{0, ms * 500, ms * 900}) {
+                        android.graphics.Bitmap picture = player.getFrameAtTime(time, MediaMetadataRetriever.OPTION_CLOSEST);
+                        assertNotNull("No frame at " + time, picture);
+                        picture.recycle();
+                    }
+                    Log.i("ViSaveProbe", link.site + " SAVED_AND_DECODED bytes=" + bytes + " ms=" + ms + " frames=3");
+                } finally {
+                    player.release();
+                    app.getContentResolver().delete(video, null, null);
+                }
+                return;
             }
+            manager.cancelWorkById(job.getId());
+            Log.i("ViSaveProbe", link.site + " TIMEOUT");
+            fail("Public download timed out");
         }
+    }
+    @Test public void youtubePublicDownload() throws Exception {
+        checkPublicDownload("https://youtu.be/jNQXAC9IVRw");
+    }
+    @Test public void facebookPublicDownload() throws Exception {
+        checkPublicDownload("https://www.facebook.com/cnn/videos/10155529876156509/");
+    }
+    @Test public void instagramPublicDownload() throws Exception {
+        checkPublicDownload("https://www.instagram.com/reel/Chunk8-jurw/");
+    }
+    @Test public void tiktokPublicDownload() throws Exception {
+        checkPublicDownload("https://www.tiktok.com/@hankgreen1/video/7047596209028074758");
     }
 }

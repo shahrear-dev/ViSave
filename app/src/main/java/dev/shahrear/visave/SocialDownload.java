@@ -6,7 +6,6 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.pm.ServiceInfo;
-import android.media.MediaMetadataRetriever;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
@@ -65,7 +64,10 @@ public final class SocialDownload extends Worker {
         FFmpeg.INSTANCE.init(context);
     }
 
-    static YoutubeDLRequest request(String url, File dir) {
+    static YoutubeDLRequest request(String url, File dir, boolean pictureOnly) {
+        String format = pictureOnly
+                ? "bv[acodec=none][ext=mp4]/bv[acodec=none]"
+                : "b[ext=mp4][height<=1080]/bv[ext=mp4][height<=1080]+ba[ext=m4a]/b[ext=mp4]/b/bv[ext=mp4]/bv";
         return new YoutubeDLRequest(url)
                 .addOption("--ignore-config").addOption("--no-playlist")
                 .addOption("--playlist-items", "1").addOption("--no-mtime")
@@ -73,7 +75,7 @@ public final class SocialDownload extends Worker {
                 .addOption("--newline").addOption("--no-color")
                 .addOption("--socket-timeout", 18).addOption("--retries", 2)
                 .addOption("--fragment-retries", 2).addOption("--abort-on-unavailable-fragments")
-                .addOption("-f", "b[ext=mp4][height<=1080]/bv[ext=mp4][height<=1080]+ba[ext=m4a]/b[ext=mp4]/b/bv[ext=mp4]/bv")
+                .addOption("-f", format)
                 .addOption("--merge-output-format", "mp4")
                 .addOption("-o", new File(dir, "video.%(ext)s").getAbsolutePath());
     }
@@ -98,7 +100,8 @@ public final class SocialDownload extends Worker {
             if (isStopped()) return Result.failure();
             if (!dir.isDirectory() && !dir.mkdirs()) return failure("storage");
             phase = "fetch";
-            YoutubeDL.INSTANCE.execute(request(url, dir), key, (progress, eta, line) -> {
+            boolean pictureOnly = getInputData().getBoolean("pictureOnly", false);
+            YoutubeDL.INSTANCE.execute(request(url, dir, pictureOnly), key, (progress, eta, line) -> {
                 int value = Math.min(100, progress.intValue());
                 if (value >= 0 && value != previous && !isStopped()) {
                     previous = value;
@@ -110,12 +113,8 @@ public final class SocialDownload extends Worker {
             File[] videos = dir.listFiles((parent, name) -> name.matches("video[.](mp4|webm|mkv|mov|m4v|3gp)"));
             if (videos == null || videos.length != 1 || videos[0].length() == 0) return failure("fetch");
             File file = videos[0];
-            MediaMetadataRetriever media = new MediaMetadataRetriever();
-            try {
-                media.setDataSource(file.getAbsolutePath());
-                if (!"yes".equals(media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)))
-                    return failure("fetch");
-            } finally { media.release(); }
+            phase = "decode";
+            VideoCheck.verify(file);
             phase = "storage";
             setProgressAsync(new Data.Builder().putInt("percent", 101).build());
             String ext = file.getName().substring(6);
@@ -126,18 +125,29 @@ public final class SocialDownload extends Worker {
             return Result.success(new Data.Builder().putString("uri", uri.toString())
                     .putString("name", name).putString("mime", mime).build());
         } catch (Exception e) {
-            String cause = String.valueOf(e.getMessage()).toLowerCase(Locale.ROOT);
-            if (cause.contains("no space left")) return failure("storage");
-            if (cause.matches("(?s).*(login|sign in|cookies|private|forbidden|denied|not available in|403|429|restricted|blocked|captcha).*"))
-                return failure("blocked");
-            if (cause.matches("(?s).*(timed out|network is unreachable|name resolution|unable to resolve).*"))
-                return failure("network");
-            return failure(phase);
+            return failure(classify(String.valueOf(e.getMessage()), phase));
         } finally {
             File[] parts = dir.listFiles();
             if (parts != null) for (File part : parts) part.delete();
             dir.delete();
         }
+    }
+
+    static String classify(String error, String phase) {
+        String cause = error.toLowerCase(Locale.ROOT);
+        if (cause.contains("no space left")) return "storage";
+        if (cause.contains("ip address is blocked") || cause.contains("blocked ip")) return "ip";
+        if (cause.contains("not a bot") || cause.contains("captcha") || cause.contains("confirm your identity"))
+            return "verification";
+        if (cause.contains("login required") || cause.contains("sign in") || cause.contains("private video"))
+            return "login";
+        if (cause.contains("too many requests") || cause.contains("http error 429")) return "limit";
+        if (cause.contains("requested format is not available")) return "format";
+        if (cause.matches("(?s).*(timed out|network is unreachable|name resolution|unable to resolve).*"))
+            return "network";
+        if (cause.matches("(?s).*(login|private|forbidden|denied|not available in|http error 403|restricted|blocked).*"))
+            return "blocked";
+        return phase;
     }
 
     private Uri publish(File file, String name, String mime) throws IOException {

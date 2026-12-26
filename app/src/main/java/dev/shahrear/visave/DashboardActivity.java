@@ -235,6 +235,12 @@ public final class DashboardActivity extends MainScreenActivity {
                 String error = data.getString("error");
                 status.setText("storage".equals(error) ? R.string.social_storage :
                         "network".equals(error) ? R.string.offline :
+                        "ip".equals(error) ? R.string.social_ip :
+                        "verification".equals(error) ? R.string.social_verify :
+                        "login".equals(error) ? R.string.social_login :
+                        "limit".equals(error) ? R.string.social_limit :
+                        "format".equals(error) ? R.string.social_format :
+                        "decode".equals(error) ? R.string.social_decode :
                         "blocked".equals(error) ? R.string.social_blocked :
                         "engine".equals(error) ? R.string.social_engine : R.string.social_failed);
                 action.setText(R.string.retry);

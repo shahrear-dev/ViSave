@@ -87,7 +87,7 @@ jobs:
           target: default
           disable-animations: true
           script: |
-            ./gradlew :app:connectedDebugAndroidTest
+            ./gradlew :app:connectedDebugAndroidTest || { adb logcat -d -s ViSaveProbe:I; exit 1; }
             adb logcat -d -s ViSaveProbe:I
       - name: Show Android test results
         if: always()

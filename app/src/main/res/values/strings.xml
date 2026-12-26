@@ -13,7 +13,7 @@
     <string name="back">Back to Dashboard</string>
     <string name="new_download">Save a video</string>
     <string name="video_hint">Paste a video link</string>
-    <string name="guide">Paste a public video link from YouTube, Facebook, Instagram or TikTok. Direct video links also work.</string>
+    <string name="guide">Paste a public YouTube, Facebook, Instagram or TikTok link, or a direct video URL. ViSave uses guest access only.</string>
     <string name="paste">Paste</string>
     <string name="sample">Try sample</string>
     <string name="sample_url" translatable="false">https://raw.githubusercontent.com/mdn/interactive-examples/13024db581b08fae11a0ca229497198b9b0534e7/live-examples/media/cc0-videos/flower.mp4</string>
@@ -50,4 +50,10 @@
     <string name="social_progress">Downloading · %1$d%%</string>
     <string name="social_notify">Video downloads</string>
     <string name="social_engine">Video tools could not start on this device.</string>
+    <string name="social_ip">The platform blocked this network. ViSave cannot access this video.</string>
+    <string name="social_verify">The platform requires verification. Guest download is unavailable.</string>
+    <string name="social_login">This video requires an account. ViSave only downloads public videos available to guests.</string>
+    <string name="social_limit">Too many requests. Try again later.</string>
+    <string name="social_format">No supported video format is available.</string>
+    <string name="social_decode">Android could not play this file. The incomplete or incompatible video was discarded.</string>
 </resources>
