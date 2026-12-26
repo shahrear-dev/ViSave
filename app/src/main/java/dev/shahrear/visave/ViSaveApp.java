@@ -3,7 +3,11 @@ package dev.shahrear.visave;
 import android.app.Application;
 import androidx.appcompat.app.AppCompatDelegate;
 
-public final class ViSaveApp extends Application {
+public final class ViSaveApp extends Application implements androidx.work.Configuration.Provider {
+    @Override public androidx.work.Configuration getWorkManagerConfiguration() {
+        return new androidx.work.Configuration.Builder().build();
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
