@@ -44,7 +44,7 @@ public final class DashboardActivity extends MainScreenActivity {
                 if(!yes && Build.VERSION.SDK_INT<29){toast(getString(R.string.storage_required));return;}
                 submit();
             });
-    private final ActivityResultLauncher<Uri> folder=registerForActivityResult(
+    final ActivityResultLauncher<Uri> folder=registerForActivityResult(
             new ActivityResultContracts.OpenDocumentTree(),uri->{
                 Entry e=model.detail.getValue();
                 if(uri==null || e==null)return;

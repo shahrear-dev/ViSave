@@ -57,10 +57,10 @@ public class DownloadTest {
                         android.widget.EditText search=a.findViewById(R.id.search);
                         search.setText("flower");
                         assertTrue(a.data.files.stream().anyMatch(e->e.dm==item.id && e.available));
-                        Entry video=a.data.files.stream().filter(e->e.dm==item.id).findFirst().get();
-                        a.library.toggle(video);
+                        Entry savedVideo=a.data.files.stream().filter(e->e.dm==item.id).findFirst().get();
+                        a.library.toggle(savedVideo);
                         assertEquals(1,a.library.selected.size());
-                        androidx.appcompat.app.AlertDialog dialog=a.library.confirm(java.util.Collections.singletonList(video));
+                        androidx.appcompat.app.AlertDialog dialog=a.library.confirm(java.util.Collections.singletonList(savedVideo));
                         assertTrue(dialog.isShowing());
                         assertEquals("Delete",dialog.getButton(-1).getText().toString());
                         dialog.getButton(-2).performClick();

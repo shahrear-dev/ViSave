@@ -69,11 +69,15 @@ jobs:
           target: default
           disable-animations: true
           script: |
-            ./gradlew -PpreviewInstall :app:connectedDebugAndroidTest || { adb logcat -d -s ViSaveProbe:I; exit 1; }
+            adb shell mkdir -p /sdcard/Documents/ViSaveTest
+            ./gradlew -PpreviewInstall :app:connectedDebugAndroidTest || touch test-failure
             adb logcat -d -s ViSaveProbe:I
             adb exec-out run-as dev.shahrear.visave.preview cat files/home.png > home.png
             adb exec-out run-as dev.shahrear.visave.preview cat files/queue.png > queue.png
+            adb exec-out run-as dev.shahrear.visave.preview cat files/detail.png > detail.png
+            test ! -e test-failure
       - uses: actions/upload-artifact@v6
+        if: always()
         with:
           name: ui-review
           path: "*.png"
@@ -83,4 +87,5 @@ jobs:
         run: |
           find app/build/outputs/androidTest-results -name '*.xml' -exec grep -E 'testcase |failure |ViSaveProbe' {} + || true
       - name: Run routing and theme unit tests
+        if: always()
         run: ./gradlew :app:testDebugUnitTest

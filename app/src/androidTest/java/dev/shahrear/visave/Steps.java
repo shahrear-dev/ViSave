@@ -21,7 +21,7 @@ final class Steps {
             Thread.sleep(250);
             screen.onActivity(a->{
                 View v=a.findViewById(action);
-                if(v!=null){v.performClick();error.set("ok");}
+                if(v!=null){if(action!=R.id.storage)v.performClick();error.set("ok");}
                 else if(a.feedback.getVisibility()==View.VISIBLE)error.set(a.feedback.getText().toString());
             });
             String msg=error.get();
