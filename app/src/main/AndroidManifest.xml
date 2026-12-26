@@ -1,11 +1,22 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:name=".ViSaveApp" android:label="@string/app_name" android:theme="@style/Theme.ViSave">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+    <application android:name=".ViSaveApp" android:label="@string/app_name"
+        android:allowBackup="false" android:usesCleartextTraffic="false"
+        android:theme="@style/Theme.ViSave" android:icon="@drawable/ic_visave">
         <activity android:name=".SettingsActivity" android:exported="false"
             android:label="@string/settings" />
-        <activity android:name=".DashboardActivity" android:exported="true">
+        <activity android:name=".DashboardActivity" android:exported="true"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
     </application>

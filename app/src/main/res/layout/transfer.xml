@@ -1,0 +1,12 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Panel" android:layout_marginBottom="10dp" android:padding="16dp">
+    <TextView android:id="@+id/filename" style="@style/Note"
+        android:textStyle="bold" android:textColor="@color/primary_text"
+        android:maxLines="2" android:ellipsize="middle" />
+    <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="8dp" android:max="100" />
+    <TextView android:id="@+id/status" style="@style/Note" android:layout_marginTop="6dp" />
+    <Button android:id="@+id/action" style="@style/NavButton" android:layout_marginTop="4dp"
+        android:layout_gravity="end" />
+</LinearLayout>
