@@ -18,7 +18,7 @@ abstract class MainScreenActivity extends AppCompatActivity {
         super.onCreate(state);
         EdgeToEdge.enable(this);
         setContentView(R.layout.main_screen);
-        ScrollView content = findViewById(R.id.screen_content);
+        android.widget.LinearLayout content = findViewById(R.id.pages);
         getLayoutInflater().inflate(contentLayout(), content, true);
 
         // Reserve system bars and cutouts once for the content and footer together.

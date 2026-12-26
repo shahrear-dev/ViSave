@@ -2,6 +2,7 @@
     <style name="Theme.ViSave" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/surface</item>
         <item name="android:textColorPrimary">@color/primary_text</item>
+        <item name="android:fontFamily">sans-serif</item>
         <item name="colorAccent">@color/accent</item>
     </style>
     <style name="ScreenHeading">
@@ -9,14 +10,14 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginBottom">24dp</item>
         <item name="android:textColor">@color/primary_text</item>
-        <item name="android:textSize">30sp</item>
+        <item name="android:textSize">@dimen/heading</item>
         <item name="android:textStyle">bold</item>
     </style>
     <style name="Panel">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:orientation">vertical</item>
-        <item name="android:padding">20dp</item>
+        <item name="android:padding">@dimen/inset</item>
         <item name="android:background">@drawable/panel</item>
     </style>
     <style name="PanelTitle">

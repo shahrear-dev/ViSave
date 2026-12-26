@@ -9,13 +9,18 @@ android {
         applicationId 'dev.shahrear.visave'
         minSdk 24
         targetSdk 35
-        versionCode 5
-        versionName '0.5'
+        versionCode 6
+        versionName '0.6'
         ndk {
             if (project.hasProperty('phoneAbi')) abiFilters project.property('phoneAbi')
             else abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
         }
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+    buildTypes {
+        debug {
+            if (project.hasProperty('previewInstall')) applicationIdSuffix '.preview'
+        }
     }
     packaging {
         jniLibs {

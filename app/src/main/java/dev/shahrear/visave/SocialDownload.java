@@ -33,13 +33,15 @@ public final class SocialDownload extends Worker {
         key = getId().toString();
     }
 
-    static void enqueue(Context context, ShareLink link) {
+    static String enqueue(Context context, Entry link) throws Exception {
         OneTimeWorkRequest work = new OneTimeWorkRequest.Builder(SocialDownload.class)
-                .setInputData(new Data.Builder().putString("url", link.url).putString("site", link.site).build())
+                .setInputData(new Data.Builder().putString("url", link.url).putString("site", link.site)
+                        .putString("tree",link.tree).putString("selector",link.selected().selector).build())
                 .addTag(TAG).addTag("site:" + link.site).addTag("time:" + System.currentTimeMillis())
                 .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .keepResultsForAtLeast(7, TimeUnit.DAYS).build();
-        WorkManager.getInstance(context).enqueueUniqueWork(TAG + ":" + link.url, ExistingWorkPolicy.KEEP, work);
+        WorkManager.getInstance(context).enqueueUniqueWork(TAG + ":" + link.url, ExistingWorkPolicy.KEEP, work).getResult().get();
+        return work.getId().toString();
     }
 
     private ForegroundInfo foreground(String site) {
@@ -50,7 +52,7 @@ public final class SocialDownload extends Worker {
         NotificationCompat.Builder note = new NotificationCompat.Builder(app, TAG)
                 .setSmallIcon(R.drawable.ic_visave).setContentTitle(app.getString(R.string.social_label, site))
                 .setContentText(app.getString(R.string.downloads)).setOngoing(true).setOnlyAlertOnce(true)
-                .setProgress(100, 0, true).addAction(0, app.getString(R.string.cancel_download),
+                .setProgress(100, Math.max(0,previous), previous < 0).addAction(0, app.getString(R.string.cancel_download),
                         WorkManager.getInstance(app).createCancelPendingIntent(getId()));
         int id = 1000 + (key.hashCode() & 0xfffff);
         if (Build.VERSION.SDK_INT >= 29)
@@ -63,6 +65,10 @@ public final class SocialDownload extends Worker {
     }
 
     static YoutubeDLRequest request(String url, File dir, boolean combinedOnly) {
+        return request(url, dir, combinedOnly, "");
+    }
+
+    private static YoutubeDLRequest request(String url,File dir,boolean combinedOnly,String selector) {
         // A ready-to-play MP4 avoids downloading two extra streams and copying the result.
         String combined = "b[ext=mp4][height<=?1080]/b[ext=mp4]";
         String format = combinedOnly ? "b" : combined
@@ -72,22 +78,36 @@ public final class SocialDownload extends Worker {
                 .addOption("--ignore-config").addOption("--no-playlist")
                 .addOption("--playlist-items", "1").addOption("--no-mtime")
                 .addOption("--match-filter", "!is_live").addOption("--no-simulate")
+                .addOption("--progress-template", "download:VS|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s")
                 .addOption("--newline").addOption("--no-color")
                 .addOption("--socket-timeout", 18).addOption("--retries", 2)
                 .addOption("--fragment-retries", 2).addOption("--abort-on-unavailable-fragments")
-                .addOption("-f", format)
+                .addOption("-f", !combinedOnly && selector!=null && !selector.isEmpty() ? selector : format)
                 .addOption("--no-abort-on-error").addOption("--fixup", "never")
                 .addOption("-o", new File(dir, combinedOnly ? "combined.%(ext)s" : "video.%(ext)s").getAbsolutePath());
     }
 
+    private static long number(String s) {
+        try { return (long) Double.parseDouble(s.trim()); } catch(Exception ignored) {return -1;}
+    }
+    private long last;
     private void download(String url, File dir, boolean combinedOnly) throws Exception {
         previous = -1;
-        YoutubeDL.INSTANCE.execute(request(url, dir, combinedOnly), key, (progress, eta, line) -> {
-            int value = Math.min(100, progress.intValue());
-            if (value >= 0 && value != previous && !isStopped()) {
-                previous = value;
-                setProgressAsync(new Data.Builder().putInt("percent", value).build());
-            }
+        YoutubeDLRequest req=request(url,dir,combinedOnly,getInputData().getString("selector"));
+        YoutubeDL.INSTANCE.execute(req,key,(progress,eta,line)->{
+            if(line==null || !line.startsWith("VS|") || isStopped()) return Unit.INSTANCE;
+            String[] p=line.split("[|]");
+            if(p.length!=6) return Unit.INSTANCE;
+            long bytes=number(p[1]),total=number(p[2]),now=android.os.SystemClock.elapsedRealtime();
+            boolean estimate=total<=0;
+            if(estimate) total=number(p[3]);
+            if(now-last<600 && bytes!=total) return Unit.INSTANCE;
+            previous=total>0 && bytes>=0 ? (int)Math.min(100,bytes*100/total) : -1;
+            last=now;
+            setProgressAsync(new Data.Builder().putInt("percent",previous).putLong("bytes",bytes)
+                    .putLong("total",total).putLong("speed",number(p[4])).putLong("eta",number(p[5]))
+                    .putBoolean("estimate",estimate).build());
+            setForegroundAsync(foreground(getInputData().getString("site")));
             return Unit.INSTANCE;
         });
     }
@@ -133,6 +153,8 @@ public final class SocialDownload extends Worker {
                     joined = true;
                 } catch (IOException | RuntimeException e) {
                     if (isStopped()) return Result.failure();
+                    String pick=getInputData().getString("selector");
+                    if(pick!=null && !pick.isEmpty()) return failure("join");
                     android.util.Log.w("ViSaveProbe", "Native join failed: " + e.getClass().getSimpleName()
                             + " at " + e.getStackTrace()[0] + " " + e.getMessage());
                     // Some device extractors reject fragmented MP4. Use the server's
@@ -156,7 +178,9 @@ public final class SocialDownload extends Worker {
             String mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
             if (mime == null || !mime.startsWith("video/")) mime = "video/" + ext;
             String name = site + "-" + System.currentTimeMillis() + "-" + key.substring(0,4) + "." + ext;
-            Uri uri = publish(file, name, mime);
+            String tree=getInputData().getString("tree");
+            Uri uri = tree==null || tree.isEmpty() ? publish(file,name,mime)
+                    : Folder.save(app,tree,name,mime,file,this::isStopped);
             return Result.success(new Data.Builder().putString("uri", uri.toString())
                     .putString("name", name).putString("mime", mime).putBoolean("joined", joined).build());
         } catch (Exception e) {

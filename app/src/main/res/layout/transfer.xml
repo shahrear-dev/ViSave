@@ -1,5 +1,5 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    style="@style/Panel" android:layout_marginBottom="10dp" android:padding="16dp">
+    style="@style/Panel" android:layout_marginTop="10dp" android:padding="16dp">
     <TextView android:id="@+id/filename" style="@style/Note"
         android:textStyle="bold" android:textColor="@color/primary_text"
         android:maxLines="2" android:ellipsize="middle" />

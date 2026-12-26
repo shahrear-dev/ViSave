@@ -33,7 +33,7 @@ jobs:
         run: |
           tools="$ANDROID_HOME/build-tools/35.0.0"
           for abi in arm64-v8a armeabi-v7a; do
-            ./gradlew -PphoneAbi="$abi" :app:assembleDebug
+            ./gradlew -PpreviewInstall -PphoneAbi="$abi" :app:assembleDebug
             file="ViSave-$abi.apk"
             cp app/build/outputs/apk/debug/app-debug.apk "$file"
             "$tools/apksigner" verify --verbose "$file"
@@ -69,8 +69,15 @@ jobs:
           target: default
           disable-animations: true
           script: |
-            ./gradlew :app:connectedDebugAndroidTest || { adb logcat -d -s ViSaveProbe:I; exit 1; }
+            ./gradlew -PpreviewInstall :app:connectedDebugAndroidTest || { adb logcat -d -s ViSaveProbe:I; exit 1; }
             adb logcat -d -s ViSaveProbe:I
+            adb exec-out run-as dev.shahrear.visave.preview cat files/home.png > home.png
+            adb exec-out run-as dev.shahrear.visave.preview cat files/queue.png > queue.png
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ui-review
+          path: "*.png"
+          retention-days: 2
       - name: Show Android test results
         if: always()
         run: |

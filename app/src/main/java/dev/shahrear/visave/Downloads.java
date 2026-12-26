@@ -15,24 +15,13 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class Downloads extends AndroidViewModel {
-    final MutableLiveData<Integer> message = new MutableLiveData<>(0);
-    final MutableLiveData<List<Item>> items = new MutableLiveData<>();
-    private final ExecutorService network = Executors.newSingleThreadExecutor();
-    private final ExecutorService database = Executors.newSingleThreadExecutor();
-    private final AtomicBoolean querying = new AtomicBoolean();
-    private final DownloadManager manager;
-
-    public Downloads(Application app) {
-        super(app);
-        manager = app.getSystemService(DownloadManager.class);
-    }
-
     static final class Item {
-        final long id, total, bytes;
+        final long modified, id, total, bytes;
         final int state, reason;
         final String title, url, mime;
 
         Item(Cursor c) {
+            modified=c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_LAST_MODIFIED_TIMESTAMP));
             id = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_ID));
             total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
             bytes = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
@@ -48,84 +37,53 @@ public final class Downloads extends AndroidViewModel {
         }
     }
 
-    void start(String link, long retryId) {
-        if (message.getValue() == R.string.checking) return;
-        try {
-            ShareLink share = ShareLink.parse(link);
-            if (share != null) {
-                if (share.url.length() > 2500) throw new IllegalArgumentException();
-                SocialDownload.enqueue(getApplication(), share);
-                message.setValue(R.string.queued);
-                return;
-            }
-        } catch (IllegalArgumentException e) {
-            message.setValue(R.string.social_not_video);
-            return;
-        }
+    final MutableLiveData<Integer> message=new MutableLiveData<>(0);
+    final MutableLiveData<Entry> detail=new MutableLiveData<>();
+    final ExecutorService network=Executors.newSingleThreadExecutor();
+    final Ledger ledger;
+    String lastUrl="";
+    int page,tab,sort;
+    String search="",filter="All";
+    Entry pending;
+    boolean later;
+
+    public Downloads(Application app){
+        super(app);
+        ledger=Ledger.get(app);
+    }
+
+    void analyze(String text){
+        if(message.getValue()==R.string.checking) return;
+        String link=ShareLink.fromText(text);
+        try { VideoSource.parse(link); }
+        catch(IllegalArgumentException ex){message.setValue(R.string.bad_link);return;}
+        lastUrl=link;
         message.setValue(R.string.checking);
-        network.execute(() -> {
+        network.execute(()->{
             try {
-                VideoSource source = VideoSource.resolve(VideoSource.CLIENT, link);
-                String name = source.filename(System.currentTimeMillis());
-                DownloadManager.Request request = new DownloadManager.Request(Uri.parse(source.url))
-                        .setTitle(name).setMimeType(source.mime)
-                        .addRequestHeader("User-Agent", VideoSource.AGENT)
-                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViSave/" + name)
-                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                long id = manager.enqueue(request);
-                if (id < 0) throw new IllegalStateException();
-                message.postValue(R.string.queued);
-                if (retryId >= 0) cancel(retryId);
-                else refresh();
-            } catch (IllegalArgumentException e) {
-                message.postValue(R.string.bad_link);
-            } catch (VideoSource.Unsupported e) {
-                message.postValue(R.string.not_video);
-            } catch (VideoSource.Unavailable e) {
-                message.postValue(R.string.unavailable);
-            } catch (IOException e) {
-                message.postValue(R.string.offline);
-            } catch (RuntimeException e) {
-                message.postValue(R.string.cannot_start);
-            }
+                Entry video=Analyzer.read(getApplication(),link);
+                message.postValue(0);
+                detail.postValue(video);
+            } catch(IllegalArgumentException ex){message.postValue(R.string.social_not_video);}
+            catch(VideoSource.Unsupported ex){message.postValue(R.string.not_video);}
+            catch(VideoSource.Unavailable ex){message.postValue(R.string.unavailable);}
+            catch(IOException ex){message.postValue(R.string.offline);}
+            catch(Exception ex){message.postValue(Entry.reason(SocialDownload.classify(String.valueOf(ex.getMessage()),"fetch")));}
         });
     }
 
-    void cancel(long id) {
-        if (database.isShutdown()) return;
-        database.execute(() -> {
-            try (Cursor c = manager.query(new DownloadManager.Query().setFilterById(id))) {
-                // Never remove a file that completed while the button was on screen.
-                if (c != null && c.moveToFirst() && new Item(c).state != DownloadManager.STATUS_SUCCESSFUL)
-                    manager.remove(id);
-            } catch (RuntimeException e) {
-                message.postValue(R.string.cannot_start);
-            }
-            refresh();
-        });
+    static long start(Application app,Entry e){
+        DownloadManager.Request request=new DownloadManager.Request(Uri.parse(e.source))
+                .setTitle(e.name).setMimeType(e.mime)
+                .addRequestHeader("User-Agent",VideoSource.AGENT);
+        if(e.tree.isEmpty()){
+            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,"ViSave/"+e.name)
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+        }else {
+            request.setDestinationInExternalFilesDir(app,Environment.DIRECTORY_DOWNLOADS,e.id)
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE);
+        }
+        return app.getSystemService(DownloadManager.class).enqueue(request);
     }
-
-    void refresh() {
-        if (database.isShutdown() || !querying.compareAndSet(false, true)) return;
-        database.execute(() -> {
-            List<Item> list = new ArrayList<>();
-            int finished = 0;
-            try (Cursor c = manager.query(new DownloadManager.Query())) {
-                if (c != null) while (c.moveToNext()) {
-                    Item item = new Item(c);
-                    if (item.active() || finished++ < 12) list.add(item);
-                }
-                items.postValue(list);
-            } catch (RuntimeException e) {
-                message.postValue(R.string.cannot_start);
-            } finally {
-                querying.set(false);
-            }
-        });
-    }
-
-    @Override protected void onCleared() {
-        network.shutdown();
-        database.shutdown();
-    }
+    @Override protected void onCleared(){network.shutdown();}
 }

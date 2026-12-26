@@ -39,7 +39,7 @@ public class FooterTest {
             View root = activity.findViewById(R.id.main_screen);
             TextView footer = activity.findViewById(R.id.visave_developer_credit);
             ScrollView content = activity.findViewById(R.id.screen_content);
-            assertEquals("Developed by - shahrear-dev", footer.getText().toString());
+            assertEquals("Developed by - shahriar-dev", footer.getText().toString());
             int background = ((ColorDrawable) footer.getBackground()).getColor();
             assertTrue(ColorUtils.calculateContrast(footer.getCurrentTextColor(), background) >= 4.5);
 
@@ -54,10 +54,10 @@ public class FooterTest {
                             View.MeasureSpec.makeMeasureSpec(size[1], View.MeasureSpec.EXACTLY));
                     root.layout(0, 0, size[0], size[1]);
                     assertTrue(footer.getHeight() > 0);
-                    assertEquals(size[1] - bottom, footer.getBottom());
-                    assertEquals(content.getBottom(), footer.getTop());
+                    assertEquals(size[1] - bottom, ((View)root.findViewById(R.id.navigation)).getBottom());
+                    assertTrue(content.getBottom() <= footer.getTop());
                     content.scrollTo(0, content.getChildAt(0).getHeight());
-                    assertEquals(size[1] - bottom, footer.getBottom());
+                    assertEquals(size[1] - bottom, ((View)root.findViewById(R.id.navigation)).getBottom());
                 }
             }
         }

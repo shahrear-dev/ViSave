@@ -4,7 +4,7 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
-    <TextView style="@style/ScreenHeading" android:text="@string/settings" />
+    <TextView style="@style/ScreenHeading" android:text="@string/settings" android:layout_marginTop="24dp" />
 
     <LinearLayout style="@style/Panel">
         <TextView style="@style/PanelTitle" android:text="@string/appearance" />

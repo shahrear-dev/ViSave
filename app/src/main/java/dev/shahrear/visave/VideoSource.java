@@ -13,7 +13,7 @@ import okhttp3.Request;
 import okhttp3.Response;
 
 final class VideoSource {
-    static final String AGENT = "ViSave/0.5 (Android)";
+    static final String AGENT = "ViSave/0.6 (Android)";
     static final OkHttpClient CLIENT = new OkHttpClient.Builder()
             .followSslRedirects(false)
             .connectTimeout(10, TimeUnit.SECONDS)
@@ -27,8 +27,10 @@ final class VideoSource {
     final String mime;
     final String extension;
 
-    private VideoSource(HttpUrl url, String mime, String extension) {
-        this.url = url.toString();
+    final long size;
+    private VideoSource(Response response, String mime, String extension) {
+        this.url = response.request().url().toString();
+        this.size = response.body().contentLength();
         this.mime = mime;
         this.extension = extension;
     }
@@ -68,16 +70,16 @@ final class VideoSource {
                 String brand = new String(bytes, 8, 4, java.nio.charset.StandardCharsets.US_ASCII);
                 if (type.startsWith("audio/") || type.startsWith("image/")
                         || brand.matches("M4A |M4B |avif|avis|heic|heix|mif1")) return null;
-                if (brand.startsWith("3g")) return new VideoSource(resolved, "video/3gpp", "3gp");
+                if (brand.startsWith("3g")) return new VideoSource(response, "video/3gpp", "3gp");
                 if (brand.startsWith("qt") || type.startsWith("video/quicktime"))
-                    return new VideoSource(resolved, "video/quicktime", "mov");
-                return new VideoSource(resolved, "video/mp4", "mp4");
+                    return new VideoSource(response, "video/quicktime", "mov");
+                return new VideoSource(response, "video/mp4", "mp4");
             }
             if (bytes.length >= 4 && bytes[0]==0x1a && bytes[1]==0x45
                     && bytes[2]==(byte)0xdf && bytes[3]==(byte)0xa3 && !type.startsWith("audio/")) {
                 if (type.contains("matroska") || resolved.encodedPath().toLowerCase(Locale.ROOT).endsWith(".mkv"))
-                    return new VideoSource(resolved, "video/x-matroska", "mkv");
-                return new VideoSource(resolved, "video/webm", "webm");
+                    return new VideoSource(response, "video/x-matroska", "mkv");
+                return new VideoSource(response, "video/webm", "webm");
             }
             if (candidates != null && (type.contains("text/html") || type.contains("application/xhtml"))) {
                 String html = response.peekBody(512 * 1024).string();

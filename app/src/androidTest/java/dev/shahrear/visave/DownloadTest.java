@@ -23,13 +23,14 @@ public class DownloadTest {
         try (ActivityScenario<DashboardActivity> scenario = ActivityScenario.launch(DashboardActivity.class)) {
             scenario.onActivity(a -> {
                 a.findViewById(R.id.sample).performClick();
-                a.findViewById(R.id.download).performClick();
+
             });
+            Steps.analyze(scenario,"Direct",R.id.download);
             long deadline = SystemClock.elapsedRealtime() + 70000;
             AtomicReference<String> feedback = new AtomicReference<>("");
             while (SystemClock.elapsedRealtime() < deadline) {
                 Thread.sleep(1000);
-                scenario.onActivity(a -> feedback.set(((TextView)a.findViewById(R.id.feedback)).getText().toString()));
+                scenario.onActivity(a -> feedback.set(((TextView)a.feedback).getText().toString()));
                 try (Cursor c = manager.query(new DownloadManager.Query())) {
                     if (!c.moveToFirst()) continue;
                     Downloads.Item item = new Downloads.Item(c);
@@ -48,8 +49,21 @@ public class DownloadTest {
                     }
                     scenario.recreate();
                     Thread.sleep(1500);
+                    scenario.onActivity(a->{a.show(0);a.findViewById(R.id.view_all).performClick();});
                     scenario.onActivity(a -> assertEquals(a.getString(R.string.open_video),
                             ((TextView)a.findViewById(R.id.action)).getText().toString()));
+                    scenario.onActivity(a->{
+                        a.findViewById(R.id.library).performClick();
+                        android.widget.EditText search=a.findViewById(R.id.search);
+                        search.setText("flower");
+                        assertTrue(a.data.files.stream().anyMatch(e->e.dm==item.id && e.available));
+                        Entry video=a.data.files.stream().filter(e->e.dm==item.id).findFirst().get();
+                        a.library.toggle(video);
+                        assertEquals(1,a.library.selected.size());
+                        a.library.clear();
+                        a.findViewById(R.id.history).performClick();
+                        assertTrue(a.data.attempts.stream().anyMatch(e->e.dm==item.id && e.state(Entry.DONE)));
+                    });
                     return;
                 }
             }

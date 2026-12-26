@@ -63,7 +63,7 @@ public class SocialTest {
                     org.junit.Assume.assumeTrue("External service returned " + type, false);
                 }
             }
-            screen.onActivity(a -> a.findViewById(R.id.download).performClick());
+            Steps.analyze(screen,link.site,R.id.download);
             long until = SystemClock.elapsedRealtime() + 115000;
             String jobName = SocialDownload.TAG + ":" + link.url;
             while (SystemClock.elapsedRealtime() < until) {
