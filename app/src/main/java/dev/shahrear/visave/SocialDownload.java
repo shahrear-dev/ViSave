@@ -62,9 +62,9 @@ public final class SocialDownload extends Worker {
         YoutubeDL.INSTANCE.init(context);
     }
 
-    static YoutubeDLRequest request(String url, File dir) {
+    static YoutubeDLRequest request(String url, File dir, boolean combinedOnly) {
         // Prefer H.264/AAC. The wrapper leaves DASH component files for Android to mux.
-        String format = "bv[ext=mp4][vcodec^=avc][height<=1080]+ba[ext=m4a]/"
+        String format = combinedOnly ? "b[ext=mp4]/b" : "bv[ext=mp4][vcodec^=avc][height<=1080]+ba[ext=m4a]/"
                 + "b[ext=mp4][height<=1080]/bv[ext=mp4][height<=1080]+ba[ext=m4a]/b[ext=mp4]/b";
         return new YoutubeDLRequest(url)
                 .addOption("--ignore-config").addOption("--no-playlist")
@@ -75,7 +75,19 @@ public final class SocialDownload extends Worker {
                 .addOption("--fragment-retries", 2).addOption("--abort-on-unavailable-fragments")
                 .addOption("-f", format)
                 .addOption("--no-abort-on-error").addOption("--fixup", "never")
-                .addOption("-o", new File(dir, "video.%(ext)s").getAbsolutePath());
+                .addOption("-o", new File(dir, combinedOnly ? "combined.%(ext)s" : "video.%(ext)s").getAbsolutePath());
+    }
+
+    private void download(String url, File dir, boolean combinedOnly) throws Exception {
+        previous = -1;
+        YoutubeDL.INSTANCE.execute(request(url, dir, combinedOnly), key, (progress, eta, line) -> {
+            int value = Math.min(100, progress.intValue());
+            if (value >= 0 && value != previous && !isStopped()) {
+                previous = value;
+                setProgressAsync(new Data.Builder().putInt("percent", value).build());
+            }
+            return Unit.INSTANCE;
+        });
     }
 
     private Result failure(String message) {
@@ -98,14 +110,7 @@ public final class SocialDownload extends Worker {
             if (isStopped()) return Result.failure();
             if (!dir.isDirectory() && !dir.mkdirs()) return failure("storage");
             phase = "fetch";
-            YoutubeDL.INSTANCE.execute(request(url, dir), key, (progress, eta, line) -> {
-                int value = Math.min(100, progress.intValue());
-                if (value >= 0 && value != previous && !isStopped()) {
-                    previous = value;
-                    setProgressAsync(new Data.Builder().putInt("percent", value).build());
-                }
-                return Unit.INSTANCE;
-            });
+            download(url, dir, false);
             if (isStopped()) return Result.failure();
             File[] videos = dir.listFiles((parent, name) -> name.matches("video[.](mp4|webm|mkv|mov|m4v|3gp)"));
             File file;
@@ -120,15 +125,32 @@ public final class SocialDownload extends Worker {
                 phase = "join";
                 setProgressAsync(new Data.Builder().putInt("percent", 102).build());
                 file = new File(dir, "video.mp4");
-                Mp4Joiner.join(pictures[0], sounds[0], file, this::isStopped);
-                joined = true;
+                try {
+                    Mp4Joiner.join(pictures[0], sounds[0], file, this::isStopped);
+                    if (!VideoCheck.verify(file)) throw new IOException("Silent mux result");
+                    joined = true;
+                } catch (IOException | RuntimeException e) {
+                    if (isStopped()) return Result.failure();
+                    android.util.Log.w("ViSaveProbe", "Native join failed: " + e.getClass().getSimpleName()
+                            + " at " + e.getStackTrace()[0] + " " + e.getMessage());
+                    // Some device extractors reject fragmented MP4. Use the server's
+                    // progressive rendition only after a local mux error.
+                    file.delete();
+                    pictures[0].delete();
+                    sounds[0].delete();
+                    download(url, dir, true);
+                    File[] combined = dir.listFiles((d, name) ->
+                            name.matches("combined[.](mp4|webm|mkv|mov|m4v|3gp)"));
+                    if (combined == null || combined.length != 1) return failure("join");
+                    file = combined[0];
+                }
             }
             if (isStopped()) return Result.failure();
             phase = "decode";
-            if (!VideoCheck.verify(file)) return failure("audio");
+            if (!joined && !VideoCheck.verify(file)) return failure("audio");
             phase = "storage";
             setProgressAsync(new Data.Builder().putInt("percent", 101).build());
-            String ext = file.getName().substring(6);
+            String ext = file.getName().substring(file.getName().lastIndexOf('.') + 1);
             String mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
             if (mime == null || !mime.startsWith("video/")) mime = "video/" + ext;
             String name = site + "-" + System.currentTimeMillis() + "-" + key.substring(0,4) + "." + ext;

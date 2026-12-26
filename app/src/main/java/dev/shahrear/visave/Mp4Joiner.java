@@ -41,7 +41,9 @@ final class Mp4Joiner {
             ByteBuffer data = ByteBuffer.allocateDirect(4 * 1024 * 1024);
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             long firstV = video.getSampleTime(), firstA = audio.getSampleTime();
-            if (firstV < 0 || firstA < 0) throw new IOException("Empty track");
+            // AAC encoder delay can put the first packet before time zero.
+            if (video.getSampleTrackIndex() < 0 || audio.getSampleTrackIndex() < 0)
+                throw new IOException("Empty track");
             long origin = Math.min(firstV, firstA);
             while (video.getSampleTrackIndex() >= 0 || audio.getSampleTrackIndex() >= 0) {
                 if (cancelled.getAsBoolean()) throw new InterruptedIOException();
