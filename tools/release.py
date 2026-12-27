@@ -8,9 +8,9 @@ import re
 import subprocess
 
 REPO = "shahrear-dev/ViSave"
-PACKAGE = "dev.shahrear.visave.preview7"
-# Public SHA-256 of the signing certificate read from both distributed 0.7 APKs.
-CERT = "e12206b669e32731dd966e086bd7d3abcee0a009a0fe2fe2d3e7545fdb60ada6"
+PACKAGE = "dev.shahrear.visave.stable"
+# Public certificate fingerprint of the stable channel, starting at 0.8.
+CERT = "b94364a0c4e1510827d86160b51d6f0cf5dea9152f9fc69a6cd8559492fe9428"
 ABIS = ("arm64-v8a", "armeabi-v7a")
 BASE = "https://github.com/" + REPO + "/releases/download/"
 
@@ -34,7 +34,7 @@ def inspect(folder, abi):
 
 def validate(report, badging, abi):
     certs = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]+)$", report, re.M)
-    require([c.lower() for c in certs] == [CERT], "Signing certificate differs from distributed 0.7")
+    require([c.lower() for c in certs] == [CERT], "Signing certificate differs from the stable channel")
     require(re.search(r"^Verified using v2 scheme .*: true$", report, re.M), "APK v2 signature missing")
     m = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badging, re.M)
     require(m and m[1] == PACKAGE, "Unexpected package ID")

@@ -77,21 +77,49 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
-      - name: Prepare unsigned release candidates for manual verification
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+      - name: Build and inspect unsigned stable APKs
         run: |
+          tools="$ANDROID_HOME/build-tools/35.0.0"
           mkdir unsigned
           for abi in arm64-v8a armeabi-v7a; do
-            ./gradlew -PpreviewInstall -PphoneAbi="$abi" :app:assembleRelease
-            cp app/build/outputs/apk/release/app-release-unsigned.apk "unsigned/ViSave-$abi.apk"
+            ./gradlew -PphoneAbi="$abi" :app:assembleRelease
+            apk="unsigned/ViSave-$abi.apk"
+            cp app/build/outputs/apk/release/app-release-unsigned.apk "$apk"
+            "$tools/zipalign" -c 4 "$apk"
+            "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+            grep -F "package: name='dev.shahrear.visave.stable'" "$RUNNER_TEMP/badging"
+            grep -Fx "native-code: '$abi'" "$RUNNER_TEMP/badging"
+            if grep -q 'application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
+            sha256sum "$apk"
           done
       - uses: actions/upload-artifact@v6
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         with:
-          name: unsigned-candidates
-          path: unsigned/*.apk
+          name: unsigned-candidates-arm64
+          path: unsigned/ViSave-arm64-v8a.apk
+          compression-level: 0
           retention-days: 1
           if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: unsigned-candidates-arm32
+          path: unsigned/ViSave-armeabi-v7a.apk
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - name: Prepare open-source Android signing library for offline signing
+        if: github.event_name == 'push' && github.ref == 'refs/heads/visave-developer-footer'
+        run: |
+          mkdir offline
+          curl -fsSL --retry 3 https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/8.7.3/apksig-8.7.3.jar -o offline/apksig.jar
+          cp /usr/share/common-licenses/Apache-2.0 offline/LICENSE
+          echo 'Android apksig 8.7.3, Android Open Source Project, https://android.googlesource.com/platform/tools/apksig/' > offline/NOTICE
+          sha256sum offline/apksig.jar
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'push' && github.ref == 'refs/heads/visave-developer-footer'
+        with:
+          name: offline-signing-library
+          path: offline/
+          retention-days: 1
       - name: Check out the audited 0.7 source for a test-key upgrade
         uses: actions/checkout@v5
         with:
@@ -156,14 +184,13 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v6
         with:
-          name: unsigned-candidates
+          pattern: unsigned-candidates-*
+          merge-multiple: true
           path: unsigned
-      - name: Sign release candidates only with the original key
+      - name: Sign release candidates only with the stable key
         env:
           VISAVE_KEYSTORE_BASE64: ${{ secrets.VISAVE_KEYSTORE_BASE64 }}
-          VISAVE_KEY_ALIAS: ${{ secrets.VISAVE_KEY_ALIAS }}
           VISAVE_STORE_PASSWORD: ${{ secrets.VISAVE_STORE_PASSWORD }}
-          VISAVE_KEY_PASSWORD: ${{ secrets.VISAVE_KEY_PASSWORD }}
         run: bash tools/sign-release.sh
       - name: Verify package, signer, versions and immutable release paths
         env:

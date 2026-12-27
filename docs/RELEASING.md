@@ -1,25 +1,26 @@
-# ViSave release procedure
+# ViSave stable updates
 
-## Compatibility gate
+The stable channel starts at **0.8**, version code **8**, package **dev.shahrear.visave.stable**. The prior preview apps have different package IDs and signing keys. Install the first stable APK manually, leaving old apps and files in place. Preview history, queue and preferences do not migrate automatically. Never change the stable ID or key for a routine update.
 
-The installed baseline for this channel is the pair of version 0.7 APKs distributed from the first build attempt of commit `38ea4f8d52a38f78768d27b2455df4b4c3197571`. The package is `dev.shahrear.visave.preview7`, version code 7. The base Gradle ID remains `dev.shahrear.visave`. Always use `-PpreviewInstall` for the distributed channel, including release builds. The suffix stays constant across releases.
+The expected public signing certificate SHA-256 is `b94364a0c4e1510827d86160b51d6f0cf5dea9152f9fc69a6cd8559492fe9428`. The secret key, keystore and password stay outside Git. Store the encrypted PKCS12 and its password in separate secure locations with independent backups. Check the fingerprint with `keytool -list -v -keystore ViSave-stable.p12 -alias visave`. Never replace the pin to accept a different key.
 
-The certificate SHA-256 for both distributed APKs is `e12206b669e32731dd966e086bd7d3abcee0a009a0fe2fe2d3e7545fdb60ada6`. This was an Android Debug certificate on an ephemeral runner. The corresponding signing key was not found. The APK contains the public certificate only. A rerun may have another signer even at the same source revision.
+## Configure once
 
-**Do not publish this channel until that exact signing key is recovered and the original installation is tested.** Do not change the pinned certificate to make an unrelated key pass. The 0.6 APK used another ID and signer. A separate installation channel with a durable release key would require a new decision and a data transfer plan. Do not uninstall or clear existing installations.
+1. After review, merge the release workflow into the default branch, main. Protect main and restrict the GitHub environment **visave-production** to main. Require a trusted reviewer for releases where available.
+2. Set two environment secrets, **VISAVE_KEYSTORE_BASE64** (one-line Base64 of the encrypted PKCS12) and **VISAVE_STORE_PASSWORD**. The alias is visave and the same password unlocks the store and key. Never put secrets into repository variables, logs or workflow inputs.
+3. With authenticated GitHub CLI on a trusted machine, the following commands read the two files without putting secret values in the command line. Run from a secure directory outside Git.
 
-## Setup after the original key is recovered
+```powershell
+$repo = 'shahrear-dev/ViSave'
+[Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path './ViSave-stable.p12').Path)) | gh secret set VISAVE_KEYSTORE_BASE64 --env visave-production --repo $repo
+(Get-Content -Raw './ViSave-key-password.txt').Trim() | gh secret set VISAVE_STORE_PASSWORD --env visave-production --repo $repo
+gh secret list --env visave-production --repo $repo
+```
 
-1. Check the keystore certificate against the fingerprint above with `keytool -list -v -keystore <path> -alias <alias>`. Enter credentials only when prompted. Keep an encrypted backup outside the repository.
-2. After review, merge the existing feature branch into `main` through a pull request. The manual release workflow must be present on the default branch.
-3. Protect the GitHub environment `visave-production` with required reviewers and restrict deployment to `main`. Add the environment secrets `VISAVE_KEYSTORE_BASE64`, `VISAVE_KEY_ALIAS`, `VISAVE_STORE_PASSWORD` and `VISAVE_KEY_PASSWORD`. Use the original keystore bytes encoded as one line of Base64. Base64 is reversible. Never put secrets in issues, chat, commits, artifacts or logs.
-4. Pushes run tests. Test APKs use temporary debug credentials. The emulator upgrade test recompiles the old source with the same test key as the new build. It cannot prove compatibility with an original installation.
+## Release from main
 
-## Preparing each release
-
-1. Increase `versionCode` in `app/build.gradle` above every released version. Set a dotted numeric `versionName`. Edit `tools/release-notes.txt` with one short change per line. Review and merge using the normal approval process.
-2. In Actions, select **Build and test ViSave**, then **Run workflow** on `main`. For code 8 use tag `visave-8`. Leave **publish** and **critical** off. Inspect the signing, metadata and verification results. A dry run never uploads signed APKs. Unsigned build artifacts are temporary and must not be installed.
-3. Test a matching release candidate in a controlled environment. For a local candidate run `bash tools/build-mp3.sh` on Linux with the NDK, prepare the verified yt-dlp resource as in the workflow, and run `./gradlew -PpreviewInstall -PphoneAbi=arm64-v8a :app:assembleRelease` for each target ABI. Copy the unsigned outputs into `unsigned/ViSave-<abi>.apk`. Use the original credentials in an isolated environment, a private temporary RUNNER_TEMP directory and `bash tools/sign-release.sh`. Run `apksigner verify --verbose --print-certs` and inspect the application ID and version. Do not distribute these candidates.
-4. On dedicated test devices install the originally distributed APK first. Create a real download, a queued file and a non-default theme. Snapshot the data. Install the candidate over it with Android confirmation or `adb install -r`. Reopen it and verify settings, history, files and queue. Never uninstall or clear data in this test. Verify the unknown-source settings round trip, cancellation, a failed checksum and offline operation.
-5. After explicit production approval for the reviewed revision, run the workflow on the same main revision with **publish** enabled and approve the protected environment. Only select **critical** for a reviewed, mandatory update. Signing and all gates run again. Both APKs and version.json are uploaded into a new draft before it is made public. A pre-existing tag or a non-increasing code blocks publication. Inspect a partial draft if a run fails. Do not overwrite it. An unfamiliar release naming scheme requires manual history review.
-6. Check the published metadata at [version.json](https://github.com/shahrear-dev/ViSave/releases/latest/download/version.json). Compare SHA-256 for both assets to the manifest. Keep Latest reserved for this channel. All installed 0.7 users must manually install the first compatible updater. Subsequent versions check at Dashboard startup at most once per 24 hours and on demand in Settings. Android always handles installation confirmation.
+1. For a future update increase versionCode above 8 and every published code, set a dotted versionName in app/build.gradle and edit tools/release-notes.txt. Keep both ARM targets. Review, test and merge. Debug-only builds are never valid stable updates.
+2. Run **Build and test ViSave** manually from main. The tag must be visave- followed by the version code, such as `visave-9` for code 9. Keep publish and critical off for a dry run. The signing job verifies the real APKs against the package, certificate, ABI and version gates, then computes version.json using final file sizes and SHA-256 digests. It does not publish signed assets during a dry run.
+3. Test an actual upgrade on a spare device before wide distribution. Use a matching signed stable candidate and install over the existing stable app without uninstalling. Check history, queue, local files, settings and first launch. The emulator preview smoke test uses a disposable key and does not substitute for this check.
+4. After explicit release approval, use the same reviewed revision with publish enabled. Enable critical only for a mandatory release. Confirm the production environment approval. A draft is prepared with both signed APKs and version.json, then made public as Latest. Existing codes and tags must never be reused. Inspect any partial draft before proceeding.
+5. Verify [version.json](https://github.com/shahrear-dev/ViSave/releases/latest/download/version.json) and both artifact hashes. Installed stable clients check on Dashboard startup at most once per 24 hours or on demand in Settings. Android requires user confirmation before installation. Until the first release is published, Settings may report that no release information is available.

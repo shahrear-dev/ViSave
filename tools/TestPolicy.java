@@ -13,7 +13,7 @@ public final class TestPolicy {
     }
     static void check(boolean condition){if(!condition) throw new AssertionError();}
     public static void main(String[] args)throws Exception {
-        String pkg="dev.shahrear.visave.preview7";
+        String pkg="dev.shahrear.visave.stable";
         String url=REPO+"download/visave-10/ViSave-arm64-v8a.apk";
         String sha="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
         UpdatePolicy spec=new UpdatePolicy(pkg,pkg,"arm64-v8a",10,"0.10","Test",false,url,3,sha);

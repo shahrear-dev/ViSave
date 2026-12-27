@@ -5,7 +5,7 @@ import java.nio.charset.StandardCharsets;
 import org.junit.Test;
 
 public class ReleaseFeedTest {
-    private static final String PKG="dev.shahrear.visave.preview7";
+    private static final String PKG="dev.shahrear.visave.stable";
     private static final String[] ABIS={"arm64-v8a","armeabi-v7a"};
     private static final String SHA="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
     private static final String JSON="{\"applicationId\":\""+PKG+"\",\"version\":\"0.10\",\"versionCode\":10,"

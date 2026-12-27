@@ -18,12 +18,13 @@ android {
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     buildTypes {
-        // Match the APK actually distributed as 0.7. Production signing is a separate CI step.
+        // Historical emulation uses the old preview ID. Only release builds use the stable ID.
         debug {
             if (project.hasProperty('previewInstall')) applicationIdSuffix '.preview7'
         }
         release {
-            if (project.hasProperty('previewInstall')) applicationIdSuffix '.preview7'
+            applicationIdSuffix '.stable'
+            debuggable false
         }
     }
     packaging {
