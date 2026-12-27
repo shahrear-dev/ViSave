@@ -52,8 +52,14 @@ public class DownloadTest {
                     scenario.onActivity(a->{a.show(0);a.findViewById(R.id.view_all).performClick();});
                     scenario.onActivity(a -> assertEquals(a.getString(R.string.open_video),
                             ((TextView)a.findViewById(R.id.action)).getText().toString()));
+                    scenario.onActivity(a->a.findViewById(R.id.library).performClick());
+                    Thread.sleep(650);
                     scenario.onActivity(a->{
-                        a.findViewById(R.id.library).performClick();
+                        Entry card=a.data.files.stream().filter(e->e.dm==item.id).findFirst().get();
+                        android.view.View tile=a.pages.findViewWithTag("video:"+card.id);
+                        assertNotNull(tile);
+                        assertTrue("Library card should be visible",tile.getGlobalVisibleRect(new android.graphics.Rect()));
+                        assertTrue(tile.getHeight()>a.u.dp(96));
                         android.widget.EditText search=a.findViewById(R.id.search);
                         search.setText("flower");
                         assertTrue(a.data.files.stream().anyMatch(e->e.dm==item.id && e.available));

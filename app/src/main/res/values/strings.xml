@@ -12,7 +12,7 @@
     <string name="dark">Dark</string>
     <string name="back">Back to ViSave</string>
     <string name="new_download">Save a video</string>
-    <string name="video_hint">Paste a video link here</string>
+    <string name="video_hint">Video link</string>
     <string name="guide">Paste a public YouTube, Facebook, Instagram or TikTok link, or a direct video URL. ViSave uses guest access only.</string>
     <string name="paste">Paste</string>
     <string name="sample">Try sample</string>
@@ -32,7 +32,7 @@
     <string name="failure">Download failed. Check the link and try again.</string>
     <string name="disk_full">Storage is full. Free up space and try again.</string>
     <string name="finished">Saved to Downloads/ViSave</string>
-    <string name="open_video">Open video</string>
+    <string name="open_video">Play</string>
     <string name="cancel_download">Cancel</string>
     <string name="retry">Retry</string>
     <string name="cant_open">Could not open this video. Check the file and your video player.</string>

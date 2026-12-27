@@ -55,7 +55,7 @@ final class LibraryPage {
     }
     void render(){
         List<Entry> files=a.data.files;
-        stats.setText(files.size()+" total videos    ·    "+u.size(a.data.storage)+" storage used");
+        stats.setText("Total videos  "+files.size()+"    ·    Storage used  "+u.size(a.data.storage));
         LinearLayout p=a.pages;
         Set<String> sites=new LinkedHashSet<>();
         List<Entry> picked=new ArrayList<>();
@@ -103,7 +103,9 @@ final class LibraryPage {
     }
     void tile(LinearLayout row,Entry e,int margin){
         boolean on=selected.contains(e.id);
-        LinearLayout b=u.add(row,u.box(false),0,MATCH_PARENT,1,0,margin);
+        // A row containing a single tile and a spacer must still measure its content.
+        LinearLayout b=u.add(row,u.box(false),0,WRAP_CONTENT,1,0,margin);
+        b.setTag("video:"+e.id);
         b.setBackground(u.bg(on?u.tint:u.card,16,on?u.violet:u.border));
         int d=u.dp(7);b.setPadding(d,d,d,d);
         int h=Math.min(195,Math.max(84,(u.width()-78)*9/32));
