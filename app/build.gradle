@@ -9,8 +9,8 @@ android {
         applicationId 'dev.shahrear.visave'
         minSdk 24
         targetSdk 35
-        versionCode 7
-        versionName '0.7'
+        versionCode 8
+        versionName '0.8'
         ndk {
             if (project.hasProperty('phoneAbi')) abiFilters project.property('phoneAbi')
             else abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
@@ -18,7 +18,11 @@ android {
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     buildTypes {
+        // Match the APK actually distributed as 0.7. Production signing is a separate CI step.
         debug {
+            if (project.hasProperty('previewInstall')) applicationIdSuffix '.preview7'
+        }
+        release {
             if (project.hasProperty('previewInstall')) applicationIdSuffix '.preview7'
         }
     }

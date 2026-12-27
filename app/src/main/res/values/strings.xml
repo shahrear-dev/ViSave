@@ -72,4 +72,24 @@
     <string name="mp3_encoding">Converting to MP3…</string>
     <string name="mp3_only">MP3 audio only</string>
     <string name="full_video">Full video</string>
+    <string name="check_updates">Check for updates</string>
+    <string name="update_ready">ViSave %1$s is available</string>
+    <string name="update_required">Critical update to ViSave %1$s</string>
+    <string name="update_now">Update now</string>
+    <string name="update_later">Later</string>
+    <string name="update_exit">Exit</string>
+    <string name="update_checking">Checking GitHub Releases…</string>
+    <string name="update_current">ViSave %1$s is up to date.</string>
+    <string name="update_unavailable">No published update information is available yet.</string>
+    <string name="update_failed">Could not check for updates. Check your connection and try later.</string>
+    <string name="update_limited">GitHub is limiting requests. Please try again later.</string>
+    <string name="update_invalid">Invalid or incompatible release information. No update was installed.</string>
+    <string name="update_loading">Downloading ViSave %1$s</string>
+    <string name="update_verifying">Verifying update…</string>
+    <string name="update_download_failed">Could not download the update. Check your connection and free space.</string>
+    <string name="update_rejected">This update failed verification. The file was discarded.</string>
+    <string name="update_permission">Allow ViSave to install apps from this source in Android settings. Android will ask you to confirm the update.</string>
+    <string name="update_permission_denied">Installation permission was not granted. You can retry from Settings.</string>
+    <string name="update_installer_failed">Android could not open the installer. Your current version is unchanged.</string>
+    <string name="update_cancel">Cancel</string>
 </resources>

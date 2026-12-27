@@ -1,0 +1,3 @@
+Check for new ViSave releases automatically or from Settings.
+Review the changes before downloading an update.
+ViSave verifies the download before opening the Android installer.

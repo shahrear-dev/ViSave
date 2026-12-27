@@ -23,6 +23,11 @@
     </LinearLayout>
 
     <Button
+        android:id="@+id/check_updates"
+        style="@style/NavButton"
+        android:text="@string/check_updates" />
+
+    <Button
         android:id="@+id/back"
         style="@style/NavButton"
         android:text="@string/back" />

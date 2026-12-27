@@ -1,7 +1,21 @@
 name: Build and test ViSave
 on:
   push:
-    branches: [visave-developer-footer]
+    branches: [visave-developer-footer, main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Expected tag, for example visave-8. Must match the APK versionCode.'
+        type: string
+        required: true
+      publish:
+        description: 'Publish publicly after verification and environment approval'
+        type: boolean
+        default: false
+      critical:
+        description: 'Require this critical update. Leave off for normal releases.'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -17,6 +31,11 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      - name: Test release validation
+        run: |
+          python3 -m unittest discover -s tools -p 'test_release.py'
+          javac --release 8 -d "$RUNNER_TEMP" app/src/main/java/dev/shahrear/visave/UpdatePolicy.java tools/TestPolicy.java
+          java -cp "$RUNNER_TEMP" dev.shahrear.visave.TestPolicy
       - name: Bundle the stable official yt-dlp executable and verify its release digest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -46,18 +65,46 @@ jobs:
           done
       - uses: actions/upload-artifact@v6
         with:
-          name: ViSave-arm64
+          name: ViSave-debug-only-arm64
           path: ViSave-arm64-v8a.apk
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
       - uses: actions/upload-artifact@v6
         with:
-          name: ViSave-arm32
+          name: ViSave-debug-only-arm32
           path: ViSave-armeabi-v7a.apk
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+      - name: Prepare unsigned release candidates for manual verification
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir unsigned
+          for abi in arm64-v8a armeabi-v7a; do
+            ./gradlew -PpreviewInstall -PphoneAbi="$abi" :app:assembleRelease
+            cp app/build/outputs/apk/release/app-release-unsigned.apk "unsigned/ViSave-$abi.apk"
+          done
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        with:
+          name: unsigned-candidates
+          path: unsigned/*.apk
+          retention-days: 1
+          if-no-files-found: error
+      - name: Check out the audited 0.7 source for a test-key upgrade
+        uses: actions/checkout@v5
+        with:
+          ref: 38ea4f8d52a38f78768d27b2455df4b4c3197571
+          path: upgrade-baseline
+          persist-credentials: false
+      - name: Prepare emulator upgrade pair
+        run: |
+          mkdir -p upgrade-baseline/app/src/main/res/raw
+          cp app/src/main/res/raw/ytdlp upgrade-baseline/app/src/main/res/raw/
+          cp -R app/src/main/jniLibs app/src/main/assets upgrade-baseline/app/src/main/
+          ./gradlew -p upgrade-baseline -PpreviewInstall :app:assembleDebug
+          ./gradlew -PpreviewInstall :app:assembleDebug
       - name: Enable Android emulator acceleration
         run: |
           if [ ! -w /dev/kvm ]; then
@@ -77,6 +124,7 @@ jobs:
             adb logcat -d -s ViSaveProbe:I
             for name in home queue detail mp3 tab1 tab3 tab4; do adb pull "/data/local/tmp/visave-$name.png" "$name.png" || exit 1; done
             test ! -e test-failure
+            bash tools/smoke-upgrade.sh
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -90,3 +138,49 @@ jobs:
       - name: Run routing and theme unit tests
         if: always()
         run: ./gradlew :app:testDebugUnitTest
+
+  release:
+    needs: android
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'shahrear-dev/ViSave'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: visave-production
+    concurrency:
+      group: visave-production
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: unsigned-candidates
+          path: unsigned
+      - name: Sign release candidates only with the original key
+        env:
+          VISAVE_KEYSTORE_BASE64: ${{ secrets.VISAVE_KEYSTORE_BASE64 }}
+          VISAVE_KEY_ALIAS: ${{ secrets.VISAVE_KEY_ALIAS }}
+          VISAVE_STORE_PASSWORD: ${{ secrets.VISAVE_STORE_PASSWORD }}
+          VISAVE_KEY_PASSWORD: ${{ secrets.VISAVE_KEY_PASSWORD }}
+        run: bash tools/sign-release.sh
+      - name: Verify package, signer, versions and immutable release paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          CRITICAL: ${{ inputs.critical }}
+        run: |
+          flags=()
+          if [[ "$CRITICAL" == true ]]; then flags+=(--critical); fi
+          python3 tools/release.py --tag "$TAG" "${flags[@]}" signed
+      - name: Create a new draft with all three verified assets and publish it
+        if: inputs.publish == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          version=$(jq -er .version signed/version.json)
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "ViSave $version" \
+            --notes-file tools/release-notes.txt signed/*.apk signed/version.json
+          gh release edit "$TAG" --draft=false --latest
