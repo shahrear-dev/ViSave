@@ -1,0 +1,3 @@
+First stable ViSave installation with in-app update checks.
+Choose full video or MP3 audio only when saving a public video.
+Keep the older preview installed if you still need its private records.

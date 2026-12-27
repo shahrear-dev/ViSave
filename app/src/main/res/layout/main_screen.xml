@@ -1,18 +1,18 @@
-<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/main_screen"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="@color/surface">
-
-    <ScrollView
-        android:id="@+id/screen_content"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:clipToPadding="false"
-        android:padding="24dp" />
-
+    android:id="@+id/main_screen" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/surface">
+    <LinearLayout android:id="@+id/top" android:orientation="vertical"
+        android:layout_width="match_parent" android:layout_height="wrap_content" />
+    <ScrollView android:id="@+id/screen_content" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1" android:clipToPadding="false"
+        android:paddingStart="@dimen/gutter" android:paddingEnd="@dimen/gutter"
+        android:paddingBottom="12dp" android:scrollbars="none">
+        <LinearLayout android:id="@+id/pages" android:orientation="vertical"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+    </ScrollView>
+    <LinearLayout android:id="@+id/dock" android:orientation="vertical"
+        android:layout_width="match_parent" android:layout_height="wrap_content" />
     <include layout="@layout/visave_developer_credit" />
+    <LinearLayout android:id="@+id/navigation" android:orientation="horizontal"
+        android:background="@color/card" android:layout_width="match_parent" android:layout_height="wrap_content" />
 </LinearLayout>

@@ -1,0 +1,22 @@
+<resources>
+    <item type="id" name="settings"/>
+    <item type="id" name="sample"/>
+    <item type="id" name="download"/>
+    <item type="id" name="queue_add"/>
+    <item type="id" name="home"/>
+    <item type="id" name="downloads"/>
+    <item type="id" name="queue"/>
+    <item type="id" name="library"/>
+    <item type="id" name="history"/>
+    <item type="id" name="open_downloads"/>
+    <item type="id" name="view_all"/>
+    <item type="id" name="search"/>
+    <item type="id" name="queue_switch"/>
+    <item type="id" name="order"/>
+    <item type="id" name="storage"/>
+    <item type="id" name="choose_folder"/>
+    <item type="id" name="quality_list"/>
+    <item type="id" name="confirm_pick"/>
+    <item type="id" name="audio_only"/>
+    <item type="id" name="full_video"/>
+</resources>
