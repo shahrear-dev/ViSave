@@ -70,11 +70,9 @@ jobs:
           disable-animations: true
           script: |
             adb shell mkdir -p /sdcard/Documents/ViSaveTest
-            ./gradlew -PpreviewInstall :app:connectedDebugAndroidTest || touch test-failure
+            ./gradlew -PpreviewInstall -Pandroid.testInstrumentationRunnerArguments.captureViSave=yes :app:connectedDebugAndroidTest || touch test-failure
             adb logcat -d -s ViSaveProbe:I
-            adb exec-out run-as dev.shahrear.visave.preview cat files/home.png > home.png
-            adb exec-out run-as dev.shahrear.visave.preview cat files/queue.png > queue.png
-            adb exec-out run-as dev.shahrear.visave.preview cat files/detail.png > detail.png
+            for name in home queue detail tab1 tab3 tab4; do adb pull "/data/local/tmp/visave-$name.png" "$name.png" || exit 1; done
             test ! -e test-failure
       - uses: actions/upload-artifact@v6
         if: always()

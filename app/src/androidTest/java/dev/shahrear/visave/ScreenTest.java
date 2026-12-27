@@ -1,7 +1,7 @@
 package dev.shahrear.visave;
 
 import static org.junit.Assert.*;
-import android.graphics.Bitmap;
+import android.os.ParcelFileDescriptor;
 import android.view.*;
 import android.widget.*;
 import androidx.test.core.app.ActivityScenario;
@@ -16,10 +16,11 @@ public class ScreenTest {
     static void capture(String title) throws Exception {
         Thread.sleep(600);
         android.app.Instrumentation ins=InstrumentationRegistry.getInstrumentation();
-        Bitmap screen=ins.getUiAutomation().takeScreenshot();
-        if(screen==null)return;
-        try(FileOutputStream out=ins.getTargetContext().openFileOutput(title+".png",0)){
-            screen.compress(Bitmap.CompressFormat.PNG,100,out);
+        if (!"yes".equals(InstrumentationRegistry.getArguments().getString("captureViSave"))) return;
+        // Keep captures on the temporary CI emulator until the test app is uninstalled.
+        try (InputStream pipe=new ParcelFileDescriptor.AutoCloseInputStream(
+                ins.getUiAutomation().executeShellCommand("screencap -p /data/local/tmp/visave-"+title+".png"))) {
+            while (pipe.read()!=-1) { }
         }
     }
     @Test public void switchTheme() throws Exception{
@@ -53,6 +54,11 @@ public class ScreenTest {
                 a.input.setText("");a.model.message.setValue(0);
             });
             capture("home");
+            for(int tab:new int[]{1,3,4}){
+                screen.onActivity(a->{a.show(tab);if(tab==1)a.model.tab=1;a.refresh();});
+                capture("tab"+tab);
+            }
+            screen.onActivity(a->a.show(0));
             screen.onActivity(a->a.findViewById(R.id.sample).performClick());
             Steps.analyze(screen,"Direct",R.id.queue_add);
             capture("queue");
