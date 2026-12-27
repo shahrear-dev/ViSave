@@ -29,6 +29,8 @@ jobs:
           digest=$(jq -r .digest <<< "$asset")
           echo "${digest#sha256:}  $file" | sha256sum --check -
           jq -r .tag_name "$RUNNER_TEMP/release.json"
+      - name: Compile the MP3 encoder for Android
+        run: bash tools/build-mp3.sh
       - name: Build signed APKs for both ARM architectures
         run: |
           tools="$ANDROID_HOME/build-tools/35.0.0"
@@ -40,6 +42,7 @@ jobs:
             "$tools/aapt" dump badging "$file" | grep -E '^(package:|sdkVersion:|native-code:|launchable-activity:)'
             sha256sum "$file"
             unzip -l "$file" | grep "lib/$abi/libpython.so"
+            unzip -l "$file" | grep "lib/$abi/libvisavemp3.so"
           done
       - uses: actions/upload-artifact@v6
         with:

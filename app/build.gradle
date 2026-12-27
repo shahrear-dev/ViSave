@@ -9,8 +9,8 @@ android {
         applicationId 'dev.shahrear.visave'
         minSdk 24
         targetSdk 35
-        versionCode 6
-        versionName '0.6'
+        versionCode 7
+        versionName '0.7'
         ndk {
             if (project.hasProperty('phoneAbi')) abiFilters project.property('phoneAbi')
             else abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
@@ -19,7 +19,7 @@ android {
     }
     buildTypes {
         debug {
-            if (project.hasProperty('previewInstall')) applicationIdSuffix '.preview'
+            if (project.hasProperty('previewInstall')) applicationIdSuffix '.preview7'
         }
     }
     packaging {

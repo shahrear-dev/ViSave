@@ -39,7 +39,7 @@ public class FooterTest {
             View root = activity.findViewById(R.id.main_screen);
             TextView footer = activity.findViewById(R.id.visave_developer_credit);
             ScrollView content = activity.findViewById(R.id.screen_content);
-            assertEquals("Developed by - shahriar-dev", footer.getText().toString());
+            assertEquals("Developed by - shahrear-dev", footer.getText().toString());
             int background = ((ColorDrawable) footer.getBackground()).getColor();
             assertTrue(ColorUtils.calculateContrast(footer.getCurrentTextColor(), background) >= 4.5);
 
