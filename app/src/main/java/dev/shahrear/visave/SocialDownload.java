@@ -26,6 +26,9 @@ public final class SocialDownload extends Worker {
     private final Context app;
     private final String key;
     private volatile int previous = -1;
+    private volatile okhttp3.Call directCall;
+    private boolean audioOnly(){return getInputData().getBoolean("mp3",false);}
+    private boolean converting;
 
     public SocialDownload(Context context, WorkerParameters params) {
         super(context, params);
@@ -35,12 +38,14 @@ public final class SocialDownload extends Worker {
 
     static String enqueue(Context context, Entry link) throws Exception {
         OneTimeWorkRequest work = new OneTimeWorkRequest.Builder(SocialDownload.class)
-                .setInputData(new Data.Builder().putString("url", link.url).putString("site", link.site)
+                .setInputData(new Data.Builder().putString("url", link.audioOnly && !link.source.isEmpty()?link.source:link.url)
+                        .putString("site", link.site).putBoolean("mp3",link.audioOnly)
+                        .putBoolean("direct",!link.source.isEmpty())
                         .putString("tree",link.tree).putString("selector",link.selected().selector).build())
                 .addTag(TAG).addTag("site:" + link.site).addTag("time:" + System.currentTimeMillis())
                 .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .keepResultsForAtLeast(7, TimeUnit.DAYS).build();
-        WorkManager.getInstance(context).enqueueUniqueWork(TAG + ":" + link.url, ExistingWorkPolicy.KEEP, work).getResult().get();
+        WorkManager.getInstance(context).enqueueUniqueWork(TAG + (link.audioOnly?":mp3:":":") + link.url, ExistingWorkPolicy.KEEP, work).getResult().get();
         return work.getId().toString();
     }
 
@@ -50,8 +55,8 @@ public final class SocialDownload extends Worker {
                     new NotificationChannel(TAG, app.getString(R.string.social_notify), NotificationManager.IMPORTANCE_LOW));
         }
         NotificationCompat.Builder note = new NotificationCompat.Builder(app, TAG)
-                .setSmallIcon(R.drawable.ic_visave).setContentTitle(app.getString(R.string.social_label, site))
-                .setContentText(app.getString(R.string.downloads)).setOngoing(true).setOnlyAlertOnce(true)
+                .setSmallIcon(R.drawable.ic_visave).setContentTitle(audioOnly()?site+" · MP3":app.getString(R.string.social_label, site))
+                .setContentText(app.getString(converting?R.string.mp3_encoding:R.string.downloads)).setOngoing(true).setOnlyAlertOnce(true)
                 .setProgress(100, Math.max(0,previous), previous < 0).addAction(0, app.getString(R.string.cancel_download),
                         WorkManager.getInstance(app).createCancelPendingIntent(getId()));
         int id = 1000 + (key.hashCode() & 0xfffff);
@@ -93,7 +98,8 @@ public final class SocialDownload extends Worker {
     private long last;
     private void download(String url, File dir, boolean combinedOnly) throws Exception {
         previous = -1;
-        YoutubeDLRequest req=request(url,dir,combinedOnly,getInputData().getString("selector"));
+        String selector=audioOnly()?"ba[ext=m4a]/ba[ext=webm]/ba/b[ext=mp4]/b":getInputData().getString("selector");
+        YoutubeDLRequest req=request(url,dir,combinedOnly,selector);
         YoutubeDL.INSTANCE.execute(req,key,(progress,eta,line)->{
             if(line==null || !line.trim().startsWith("VS|") || isStopped()) return Unit.INSTANCE;
             String[] p=line.split("[|]");
@@ -112,6 +118,68 @@ public final class SocialDownload extends Worker {
         });
     }
 
+    private void direct(String url,File file) throws IOException {
+        okhttp3.Request request=new okhttp3.Request.Builder().url(VideoSource.parse(url))
+                .header("User-Agent",VideoSource.AGENT).build();
+        directCall=VideoSource.CLIENT.newBuilder().callTimeout(0,TimeUnit.SECONDS)
+                .readTimeout(30,TimeUnit.SECONDS).build().newCall(request);
+        try(okhttp3.Response response=directCall.execute()){
+            if(!response.isSuccessful() || response.body()==null)throw new IOException("HTTP error "+response.code());
+            long total=response.body().contentLength(), count=0, started=android.os.SystemClock.elapsedRealtime();
+            try(InputStream in=response.body().byteStream(); OutputStream out=new FileOutputStream(file)){
+                byte[] buffer=new byte[65536];
+                int n;
+                while((n=in.read(buffer))!=-1){
+                    if(isStopped())throw new InterruptedIOException();
+                    out.write(buffer,0,n);count+=n;
+                    long now=android.os.SystemClock.elapsedRealtime();
+                    if(now-last<600)continue;
+                    last=now;
+                    previous=total>0?(int)Math.min(100,count*100/total):-1;
+                    long speed=now>started?count*1000/(now-started):-1;
+                    setProgressAsync(new Data.Builder().putInt("percent",previous).putLong("bytes",count)
+                            .putLong("total",total).putLong("speed",speed)
+                            .putLong("eta",speed>0 && total>0?(total-count)/speed:-1).build());
+                    setForegroundAsync(foreground(getInputData().getString("site")));
+                }
+            }
+        }finally{directCall=null;}
+    }
+
+    private Result saveMp3(File dir,String site) throws Exception {
+        File[] sources=dir.listFiles((parent,name)->name.matches("video[.](m4a|mp4|webm|mkv|mov|m4v|3gp|mp3|ogg|opus|aac|wav|flac|ts)"));
+        if(sources==null || sources.length!=1)return failure("audio");
+        File audio=new File(dir,"audio.mp3");
+        converting=true;
+        last=0;
+        try{
+            Mp3Encoder.convert(sources[0],audio,percent->{
+                if(isStopped())throw new InterruptedIOException();
+                long now=android.os.SystemClock.elapsedRealtime();
+                if(now-last<600)return;
+                last=now;previous=percent;
+                setProgressAsync(new Data.Builder().putBoolean("encoding",true).putInt("percent",percent).build());
+                setForegroundAsync(foreground(site));
+            });
+        }catch(Mp3Encoder.MissingAudio ex){return failure("audio");}
+        catch(LinkageError ex){return failure("engine");}
+        if(isStopped())return Result.failure();
+        sources[0].delete();
+        try{return save(audio,site,"audio/mpeg",false);}
+        catch(Exception ex){return failure("storage");}
+    }
+
+    private Result save(File file,String site,String mime,boolean joined) throws IOException {
+        setProgressAsync(new Data.Builder().putInt("percent",101).build());
+        String ext=file.getName().substring(file.getName().lastIndexOf('.')+1);
+        String name=site+"-"+System.currentTimeMillis()+"-"+key.substring(0,4)+"."+ext;
+        String tree=getInputData().getString("tree");
+        Uri uri=tree==null || tree.isEmpty()?publish(file,name,mime)
+                :Folder.save(app,tree,name,mime,file,this::isStopped);
+        return Result.success(new Data.Builder().putString("uri",uri.toString())
+                .putString("name",name).putString("mime",mime).putBoolean("joined",joined).build());
+    }
+
     private Result failure(String message) {
         return Result.failure(new Data.Builder().putString("error", message)
                 .putString("url", getInputData().getString("url")).build());
@@ -128,12 +196,15 @@ public final class SocialDownload extends Worker {
             } catch (java.util.concurrent.ExecutionException ignored) {
                 // Android may restrict foreground starts after the device reconnects.
             }
-            initialize(app);
+            boolean direct=getInputData().getBoolean("direct",false);
+            if(!direct)initialize(app);
             if (isStopped()) return Result.failure();
             if (!dir.isDirectory() && !dir.mkdirs()) return failure("storage");
             phase = "fetch";
-            download(url, dir, false);
+            if(direct)direct(url,new File(dir,"video.mp4"));
+            else download(url,dir,false);
             if (isStopped()) return Result.failure();
+            if(audioOnly()){phase="mp3";return saveMp3(dir,site);}
             File[] videos = dir.listFiles((parent, name) -> name.matches("video[.](mp4|webm|mkv|mov|m4v|3gp)"));
             File file;
             boolean joined = false;
@@ -173,16 +244,10 @@ public final class SocialDownload extends Worker {
             phase = "decode";
             if (!joined && !VideoCheck.verify(file)) return failure("audio");
             phase = "storage";
-            setProgressAsync(new Data.Builder().putInt("percent", 101).build());
             String ext = file.getName().substring(file.getName().lastIndexOf('.') + 1);
             String mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
             if (mime == null || !mime.startsWith("video/")) mime = "video/" + ext;
-            String name = site + "-" + System.currentTimeMillis() + "-" + key.substring(0,4) + "." + ext;
-            String tree=getInputData().getString("tree");
-            Uri uri = tree==null || tree.isEmpty() ? publish(file,name,mime)
-                    : Folder.save(app,tree,name,mime,file,this::isStopped);
-            return Result.success(new Data.Builder().putString("uri", uri.toString())
-                    .putString("name", name).putString("mime", mime).putBoolean("joined", joined).build());
+            return save(file,site,mime,joined);
         } catch (Exception e) {
             return failure(classify(String.valueOf(e.getMessage()), phase));
         } finally {
@@ -258,6 +323,8 @@ public final class SocialDownload extends Worker {
 
     @Override public void onStopped() {
         super.onStopped();
-        YoutubeDL.INSTANCE.destroyProcessById(key);
+        okhttp3.Call call=directCall;
+        if(call!=null)call.cancel();
+        if(!getInputData().getBoolean("direct",false))YoutubeDL.INSTANCE.destroyProcessById(key);
     }
 }

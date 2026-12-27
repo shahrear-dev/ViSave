@@ -49,7 +49,8 @@ public final class Downloads extends AndroidViewModel {
         ledger=Ledger.get(app);
     }
 
-    void analyze(String text){
+    void analyze(String text){analyze(text,false);}
+    void analyze(String text,boolean audioOnly){
         if(message.getValue()==R.string.checking) return;
         String link=ShareLink.fromText(text);lastUrl="";
         try { VideoSource.parse(link); }
@@ -59,6 +60,7 @@ public final class Downloads extends AndroidViewModel {
         network.execute(()->{
             try {
                 Entry video=Analyzer.read(getApplication(),link);
+                video.audioOnly=audioOnly;
                 message.postValue(0);
                 detail.postValue(video);
             } catch(IllegalArgumentException ex){message.postValue(R.string.social_not_video);}

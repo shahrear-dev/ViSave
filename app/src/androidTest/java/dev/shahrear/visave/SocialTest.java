@@ -35,7 +35,8 @@ public class SocialTest {
     }
 
     // Run the Dashboard action against public spoken clips. Remove all test downloads.
-    private void checkPublicDownload(String url) throws Exception {
+    private void checkPublicDownload(String url) throws Exception {checkPublicDownload(url,false);}
+    private void checkPublicDownload(String url,boolean only) throws Exception {
         Context app = ApplicationProvider.getApplicationContext();
         Intent intent = new Intent(app, DashboardActivity.class).setAction(Intent.ACTION_SEND)
                 .setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Watch " + url)
@@ -63,9 +64,20 @@ public class SocialTest {
                     org.junit.Assume.assumeTrue("External service returned " + type, false);
                 }
             }
-            Steps.analyze(screen,link.site,R.id.download);
+            long[] duration={0};
+            if(only){
+                Steps.analyze(screen,link.site,R.id.storage);
+                screen.onActivity(a->{
+                    assertTrue(a.findViewById(R.id.full_video).isSelected());
+                    a.findViewById(R.id.audio_only).performClick();
+                    assertTrue(a.findViewById(R.id.audio_only).isSelected());
+                    assertEquals(android.view.View.GONE,((android.view.View)a.findViewById(R.id.quality_list).getParent()).getVisibility());
+                    duration[0]=a.model.detail.getValue().duration;
+                });
+                screen.onActivity(a->a.findViewById(R.id.download).performClick());
+            }else Steps.analyze(screen,link.site,R.id.download);
             long until = SystemClock.elapsedRealtime() + 115000;
-            String jobName = SocialDownload.TAG + ":" + link.url;
+            String jobName = SocialDownload.TAG + (only?":mp3:":":") + link.url;
             while (SystemClock.elapsedRealtime() < until) {
                 java.util.List<WorkInfo> jobs = manager.getWorkInfosForUniqueWork(jobName).get();
                 if (jobs.isEmpty()) { Thread.sleep(500); continue; }
@@ -73,7 +85,7 @@ public class SocialTest {
                 if (!info.getState().isFinished()) { Thread.sleep(750); continue; }
                 String error = info.getOutputData().getString("error");
                 if (info.getState() != WorkInfo.State.SUCCEEDED) {
-                    Log.i("ViSaveProbe", link.site + " NO_FILE " + error);
+                    Log.i("ViSaveProbe", link.site + (only?" MP3":"") + " NO_FILE " + error);
                     org.junit.Assume.assumeFalse("External service returned " + error,
                             java.util.Arrays.asList("verification","login","ip","blocked","limit","format","network","fetch").contains(error));
                     fail("Unexpected worker failure " + error);
@@ -92,6 +104,20 @@ public class SocialTest {
                     try (android.content.res.AssetFileDescriptor fd = app.getContentResolver().openAssetFileDescriptor(video, "r")) {
                         bytes = fd.getLength();
                         assertTrue(bytes > 0);
+                    }
+                    if(only){
+                        assertEquals("audio/mpeg",info.getOutputData().getString("mime"));
+                        assertTrue(info.getOutputData().getString("name").endsWith(".mp3"));
+                        assertFalse("yes".equals(player.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)));
+                        android.media.MediaExtractor tracks=new android.media.MediaExtractor();
+                        try {
+                            tracks.setDataSource(app,video,null);
+                            assertEquals(1,tracks.getTrackCount());
+                            assertEquals("audio/mpeg",tracks.getTrackFormat(0).getString(android.media.MediaFormat.KEY_MIME));
+                        }finally{tracks.release();}
+                        if(duration[0]>0)assertTrue("Incorrect MP3 length "+ms+" vs "+duration[0],Math.abs(ms-duration[0])<1800);
+                        Log.i("ViSaveProbe",link.site+" MP3_ONLY bytes="+bytes+" ms="+ms+" audible_samples="+audible);
+                        return;
                     }
                     for (long time : new long[]{0, ms * 500, ms * 900}) {
                         android.graphics.Bitmap picture = player.getFrameAtTime(time, MediaMetadataRetriever.OPTION_CLOSEST);
@@ -128,6 +154,15 @@ public class SocialTest {
             Log.i("ViSaveProbe", link.site + " TIMEOUT");
             fail("Public download timed out");
         }
+    }
+    @Test public void facebookAudioOnly() throws Exception {
+        checkPublicDownload("https://www.facebook.com/cnn/videos/10155529876156509/",true);
+    }
+    @Test public void instagramAudioOnly() throws Exception {
+        checkPublicDownload("https://www.instagram.com/reel/DE-DISgytMe/",true);
+    }
+    @Test public void tiktokAudioOnly() throws Exception {
+        checkPublicDownload("https://www.tiktok.com/@hankgreen1/video/7047596209028074758",true);
     }
     @Test public void youtubePublicDownload() throws Exception {
         checkPublicDownload("https://youtu.be/jNQXAC9IVRw");

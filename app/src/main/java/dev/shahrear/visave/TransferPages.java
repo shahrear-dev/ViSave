@@ -39,21 +39,25 @@ final class TransferPages {
         int count=0;
         for(Entry e:s.attempts)if(e.state(states[m.tab])){card(e);count++;}
         if(count==0)u.empty(p,R.drawable.ic_save,new String[]{"Nothing downloading","No completed downloads","No failed downloads"}[m.tab],
-                m.tab==0 && !s.queue.isEmpty()?"Your pending videos are in Queue.":"Your "+states[m.tab].toLowerCase(Locale.ROOT)+" transfers will appear here.",
+                m.tab==0 && !s.queue.isEmpty()?"Your pending files are in Queue.":"Your "+states[m.tab].toLowerCase(Locale.ROOT)+" transfers will appear here.",
                 s.queue.isEmpty()?"Add a link":"View queue",()->a.show(s.queue.isEmpty()?0:2));
     }
     private void card(Entry e){
         LinearLayout b=(LinearLayout)a.getLayoutInflater().inflate(R.layout.transfer,p,false);
         p.addView(b);
         TextView title=b.findViewById(R.id.filename),status=b.findViewById(R.id.status),action=b.findViewById(R.id.action);
-        title.setText(e.title);title.setTextSize(16);title.setMaxLines(Integer.MAX_VALUE);
+        title.setText(e.title+(e.audioOnly?"  ·  MP3":""));title.setTextSize(16);title.setMaxLines(Integer.MAX_VALUE);
         ProgressBar bar=b.findViewById(R.id.progress);
         if(e.state(ACTIVE)){
             bar.setIndeterminate(e.percent<0 || e.percent>100);
             if(!bar.isIndeterminate())bar.setProgress(e.percent);
-            StringBuilder line=new StringBuilder(e.site);
+            StringBuilder line=new StringBuilder(e.kind());
             if(e.percent==101)line.append("  ·  Saving file…");
             else if(e.percent==102)line.append("  ·  Combining audio and video…");
+            else if(e.encoding){
+                line.append("  ·  Converting");
+                if(e.percent>=0)line.append("  ·  ").append(e.percent).append("%");
+            }
             else if(e.waiting)line.append("  ·  Waiting for network or retry");
             else {
                 if(e.percent>=0)line.append("  ·  ").append(e.estimated?"~":"").append(e.percent).append("%");
@@ -69,7 +73,7 @@ final class TransferPages {
         }else{
             bar.setVisibility(View.GONE);
             if(e.state(DONE)){
-                status.setText(e.site+"  ·  "+u.size(e.size)+(e.available?"  ·  "+u.time(e.duration):"  ·  File unavailable"));
+                status.setText(e.kind()+"  ·  "+u.size(e.size)+(e.available?"  ·  "+u.time(e.duration):"  ·  File unavailable"));
                 if(!e.available){action.setVisibility(View.GONE);return;}
                 action.setText(R.string.open_video);action.setOnClickListener(v->a.play(e));
                 LinearLayout controls=u.full(b,u.box(true),0);
@@ -130,7 +134,7 @@ final class TransferPages {
             }
             return true;
         });
-        u.note(b,e.site+"   ·   "+e.selected().label,0);
+        u.note(b,e.site+"   ·   "+(e.audioOnly?"MP3 · 128 kbps":e.selected().label),0);
         LinearLayout buttons=u.full(b,u.box(true),10);
         int[] fg={R.color.danger,R.color.accent,R.color.success},bg={R.color.rose,R.color.tint,R.color.mint};
         TextView chip=u.flex(buttons,u.button(PRIORITY[e.priority],false,()->edit(e)),0);
@@ -142,7 +146,7 @@ final class TransferPages {
         Dialog sheet=new Dialog(a);sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout content=u.box(false);content.setPadding(u.gap,u.gap,u.gap,u.gap);
         content.setBackground(u.bg(u.card,20,0));
-        u.label(content,"Edit queued video",20,0);
+        u.label(content,"Edit queued download",20,0);
         u.note(content,e.title,6);
         u.label(content,"Priority",16,16);
         LinearLayout row=u.full(content,u.box(true),8);
@@ -153,15 +157,13 @@ final class TransferPages {
             u.flex(row,u.button(PRIORITY[i],false,()->{update.priority=index;highlight.run();}),i==0?0:5);
         }
         highlight.run();
-        u.label(content,"Quality & format",16,16);
-        RadioGroup rg=a.choices(content,e);
-        rg.setOnCheckedChangeListener((g,id)->update.choice=g.indexOfChild(g.findViewById(id)));
+        a.formatOptions(content,update,()->{});
         u.full(content,u.button("Save changes",true,()->{
             ledger.edit(s->{
                 Entry live=s.find(e.id);
-                if(live==null || !live.state(WAIT)){ledger.warning.postValue("Only queued videos can be edited.");return;}
+                if(live==null || !live.state(WAIT)){ledger.warning.postValue("Only queued items can be edited.");return;}
                 if(s.duplicate(update)){ledger.warning.postValue("These options are already queued.");return;}
-                live.choice=update.choice;
+                live.choice=update.choice;live.audioOnly=update.audioOnly;
                 if(live.priority!=update.priority){
                     live.priority=update.priority;s.rows.remove(live);s.rows.add(live);s.order();
                 }
@@ -180,7 +182,7 @@ final class TransferPages {
             any=true;
             LinearLayout b=u.panel(p,10);
             u.label(b,e.title,15,0);
-            u.note(b,e.status+"  ·  "+e.site+(e.created>0?"\n"+df.format(new Date(e.created)):""),5);
+            u.note(b,e.status+"  ·  "+e.kind()+(e.created>0?"\n"+df.format(new Date(e.created)):""),5);
         }
         if(!any)u.empty(p,R.drawable.ic_history,"No history yet","Finished, failed and cancelled transfers appear here.",null,null);
     }

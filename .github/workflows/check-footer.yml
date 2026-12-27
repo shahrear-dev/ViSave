@@ -75,7 +75,7 @@ jobs:
             adb shell mkdir -p /sdcard/Documents/ViSaveTest
             ./gradlew -PpreviewInstall -Pandroid.testInstrumentationRunnerArguments.captureViSave=yes :app:connectedDebugAndroidTest || touch test-failure
             adb logcat -d -s ViSaveProbe:I
-            for name in home queue detail tab1 tab3 tab4; do adb pull "/data/local/tmp/visave-$name.png" "$name.png" || exit 1; done
+            for name in home queue detail mp3 tab1 tab3 tab4; do adb pull "/data/local/tmp/visave-$name.png" "$name.png" || exit 1; done
             test ! -e test-failure
       - uses: actions/upload-artifact@v6
         if: always()

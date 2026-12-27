@@ -89,11 +89,11 @@ final class Ui {
     FrameLayout thumb(Entry e,int height,boolean play){
         FrameLayout f=new FrameLayout(c);f.setBackground(bg(tint,13,0));f.setClipToOutline(true);
         f.setMinimumHeight(dp(height));
-        f.addView(glyph(R.drawable.ic_film,violet),new FrameLayout.LayoutParams(dp(28),dp(28),Gravity.CENTER));
+        f.addView(glyph(e.audioOnly?R.drawable.ic_audio:R.drawable.ic_film,violet),new FrameLayout.LayoutParams(dp(28),dp(28),Gravity.CENTER));
         ImageView v=new ImageView(c);v.setScaleType(ImageView.ScaleType.CENTER_CROP);
         f.addView(v,new FrameLayout.LayoutParams(MATCH_PARENT,dp(height)));
-        if(e.available || e.state(Entry.WAIT))Thumbnails.load(v,e);
-        if(play){
+        if(!e.audioOnly && (e.available || e.state(Entry.WAIT)))Thumbnails.load(v,e);
+        if(play && !e.audioOnly){
             ImageView p=glyph(R.drawable.ic_play,Color.WHITE);p.setScaleType(ImageView.ScaleType.CENTER);
             p.setBackground(bg(0x990D0B20,24,0));
             f.addView(p,new FrameLayout.LayoutParams(dp(38),dp(38),Gravity.CENTER));

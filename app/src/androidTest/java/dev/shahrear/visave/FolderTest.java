@@ -30,6 +30,12 @@ public class FolderTest {
             screen.onActivity(a->a.findViewById(R.id.sample).performClick());
             Steps.analyze(screen,"Direct",R.id.storage);
             ScreenTest.capture("detail");
+            screen.onActivity(a->a.findViewById(R.id.audio_only).performClick());
+            ScreenTest.capture("mp3");
+            screen.onActivity(a->{
+                a.findViewById(R.id.full_video).performClick();
+                assertFalse(a.model.detail.getValue().audioOnly);
+            });
             screen.onActivity(a->a.folder.launch(Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADocuments%2FViSaveTest")));
             boolean picked=click("Use this folder") && click("Allow");
             if(!picked)android.util.Log.i("ViSaveProbe","Picker unavailable on this device");

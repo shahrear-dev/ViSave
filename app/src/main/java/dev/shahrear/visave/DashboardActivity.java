@@ -202,7 +202,7 @@ public final class DashboardActivity extends MainScreenActivity {
             int d=u.dp(10);row.setPadding(d,d,d,d);
             u.add(row,u.thumb(e,54,false),u.dp(76),u.dp(54),0,0,0);
             LinearLayout info=u.flex(row,u.box(false),12);
-            u.label(info,e.title,14,0);u.note(info,e.site+"  ·  "+u.size(e.size),4);
+            u.label(info,e.title,14,0);u.note(info,e.kind()+"  ·  "+u.size(e.size),4);
             u.tool(row,R.drawable.ic_play,"Play",()->play(e));
             row.setOnClickListener(v->play(e));
         }
@@ -216,12 +216,14 @@ public final class DashboardActivity extends MainScreenActivity {
         u.full(pages,u.text(e.site,14,u.violet,true),16);
         u.label(pages,e.title,19,5);
         TextView meta=u.note(pages,"",6);
-        Runnable update=()->meta.setText("Duration  "+u.time(e.duration)+"    ·    Estimated size  "+u.size(e.selected().size));
-        update.run();
-        u.label(pages,"Quality",18,20);
-        u.note(pages,"Format  ·  Auto",4);
-        RadioGroup group=choices(pages,e);group.setId(R.id.quality_list);
-        group.setOnCheckedChangeListener((g,id)->{e.choice=g.indexOfChild(g.findViewById(id));update.run();});
+        LinearLayout options=u.full(pages,u.box(false),0);
+        TextView download=u.button("Download now",true,()->begin(e,false));
+        Runnable update=()->{
+            long estimate=e.audioOnly?(e.duration>0?e.duration*16:-1):e.selected().size;
+            meta.setText("Duration  "+u.time(e.duration)+"    ·    Estimated size  "+u.size(estimate));
+            download.setText(e.audioOnly?"Save MP3":"Download now");
+        };
+        formatOptions(options,e,update);
         u.label(pages,"Save to",18,18);
         TextView internal=u.full(pages,u.button("Internal Storage · Downloads/ViSave",false,()->{e.tree="";show(5);}),10);
         internal.setId(R.id.storage);u.chosen(internal,e.tree.isEmpty());
@@ -231,7 +233,31 @@ public final class DashboardActivity extends MainScreenActivity {
         u.note(pages,getString(R.string.folder_hint),10);
         LinearLayout row=bar();
         u.flex(row,u.button("Add to queue",false,()->begin(e,true)),0).setId(R.id.queue_add);
-        u.flex(row,u.button("Download now",true,()->begin(e,false)),4).setId(R.id.download);
+        u.flex(row,download,4).setId(R.id.download);
+    }
+    void formatOptions(LinearLayout parent,Entry e,Runnable changed){
+        u.label(parent,"Download as",17,16);
+        LinearLayout types=u.full(parent,u.box(true),9);
+        TextView video=u.flex(types,u.button(getString(R.string.full_video),false,()->{}),0);
+        TextView mp3=u.flex(types,u.button(getString(R.string.mp3_only),false,()->{}),8);
+        video.setId(R.id.full_video);mp3.setId(R.id.audio_only);
+        LinearLayout quality=u.full(parent,u.box(false),0);
+        u.label(quality,"Quality",17,14);
+        u.note(quality,"Format  ·  Auto",4);
+        RadioGroup group=choices(quality,e);group.setId(R.id.quality_list);
+        group.setOnCheckedChangeListener((g,id)->{
+            if(id!=View.NO_ID){e.choice=g.indexOfChild(g.findViewById(id));changed.run();}
+        });
+        TextView note=u.note(parent,"MP3  ·  128 kbps\nOnly the audio file will be saved.",10);
+        Runnable update=()->{
+            u.chosen(video,!e.audioOnly);u.chosen(mp3,e.audioOnly);
+            quality.setVisibility(e.audioOnly?View.GONE:View.VISIBLE);
+            note.setVisibility(e.audioOnly?View.VISIBLE:View.GONE);
+            changed.run();
+        };
+        video.setOnClickListener(v->{e.audioOnly=false;update.run();});
+        mp3.setOnClickListener(v->{e.audioOnly=true;update.run();});
+        update.run();
     }
     RadioGroup choices(LinearLayout p,Entry e){
         RadioGroup g=u.full(p,new RadioGroup(this),10);g.setBackgroundResource(R.drawable.panel);
@@ -263,7 +289,7 @@ public final class DashboardActivity extends MainScreenActivity {
         model.ledger.add(model.pending,model.later);model.pending=null;
         input.setText("");model.tab=0;show(queue?2:1);
     }
-    void retry(Entry e){show(0);fill(e.url);model.analyze(e.url);}
+    void retry(Entry e){show(0);fill(e.url);model.analyze(e.url,e.audioOnly);}
     void launch(Intent intent,int error){
         try{startActivity(intent);}catch(RuntimeException ex){toast(getString(error));}
     }
@@ -281,13 +307,17 @@ public final class DashboardActivity extends MainScreenActivity {
     void share(List<Entry> entries){
         if(entries.isEmpty())return;
         ArrayList<Uri> uris=new ArrayList<>();
-        for(Entry e:entries)uris.add(Uri.parse(e.uri));
-        Intent i=new Intent(uris.size()>1?Intent.ACTION_SEND_MULTIPLE:Intent.ACTION_SEND).setType("video/*");
+        boolean audio=false,video=false;
+        for(Entry e:entries){
+            uris.add(Uri.parse(e.uri));
+            if(e.audioOnly)audio=true;else video=true;
+        }
+        Intent i=new Intent(uris.size()>1?Intent.ACTION_SEND_MULTIPLE:Intent.ACTION_SEND).setType(audio?(video?"*/*":"audio/mpeg"):"video/*");
         if(uris.size()>1)i.putParcelableArrayListExtra(Intent.EXTRA_STREAM,uris);
         else i.putExtra(Intent.EXTRA_STREAM,uris.get(0));
         ClipData clip=ClipData.newRawUri("ViSave",uris.get(0));
         for(int k=1;k<uris.size();k++)clip.addItem(new ClipData.Item(uris.get(k)));
         i.setClipData(clip);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        launch(Intent.createChooser(i,"Share videos"),R.string.cant_open);
+        launch(Intent.createChooser(i,"Share files"),R.string.cant_open);
     }
 }

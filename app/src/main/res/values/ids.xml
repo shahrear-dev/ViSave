@@ -17,4 +17,6 @@
     <item type="id" name="choose_folder"/>
     <item type="id" name="quality_list"/>
     <item type="id" name="confirm_pick"/>
+    <item type="id" name="audio_only"/>
+    <item type="id" name="full_video"/>
 </resources>

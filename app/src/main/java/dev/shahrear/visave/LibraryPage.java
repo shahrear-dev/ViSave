@@ -21,7 +21,7 @@ final class LibraryPage {
         stats=u.note(head,"",0);
         EditText search=u.full(head,new EditText(a),10);
         search.setId(R.id.search);search.setSingleLine();search.setMinHeight(u.touch);
-        search.setHint("Search video titles");search.setTextSize(15);search.setTextColor(u.ink);search.setHintTextColor(u.soft);
+        search.setHint("Search titles");search.setTextSize(15);search.setTextColor(u.ink);search.setHintTextColor(u.soft);
         search.setBackground(u.bg(u.card,14,u.border));search.setPadding(u.pad,0,u.pad,0);
         search.setCompoundDrawables(u.icon(R.drawable.ic_search,u.soft,20),null,null,null);
         search.setCompoundDrawablePadding(u.dp(10));search.setText(m.search);
@@ -37,7 +37,7 @@ final class LibraryPage {
     void toggle(Entry e){if(!selected.add(e.id))selected.remove(e.id);a.refresh();}
     AlertDialog confirm(List<Entry> files){
         Set<String> ids=new HashSet<>();for(Entry e:files)ids.add(e.id);
-        return new AlertDialog.Builder(a).setTitle(files.size()==1?"Delete video?":"Delete "+ids.size()+" videos?")
+        return new AlertDialog.Builder(a).setTitle(files.size()==1?"Delete file?":"Delete "+ids.size()+" files?")
                 .setMessage("This removes the selected files from storage. Download history will stay.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Delete",(dialog,id)->{
                     m.ledger.delete(ids);selected.clear();
@@ -55,7 +55,10 @@ final class LibraryPage {
     }
     void render(){
         List<Entry> files=a.data.files;
-        stats.setText("Total videos  "+files.size()+"    ·    Storage used  "+u.size(a.data.storage));
+        int audio=0;
+        for(Entry e:files)if(e.audioOnly)audio++;
+        String counts=audio==0?"Total videos  "+files.size():"Videos  "+(files.size()-audio)+"  ·  MP3  "+audio;
+        stats.setText(counts+"    ·    Storage used  "+u.size(a.data.storage));
         LinearLayout p=a.pages;
         Set<String> sites=new LinkedHashSet<>();
         List<Entry> picked=new ArrayList<>();
@@ -67,7 +70,7 @@ final class LibraryPage {
         selected.retainAll(ids);
         if(!sites.contains(m.filter))m.filter="All";
         if(files.isEmpty()){
-            u.empty(p,R.drawable.ic_library,"Your library is empty","Saved videos will appear here. If a file is on an SD card, reconnect it.","Add a video",()->a.show(0));
+            u.empty(p,R.drawable.ic_library,"Your library is empty","Saved files will appear here. If a file is on an SD card, reconnect it.","Add a video",()->a.show(0));
             return;
         }
         LinearLayout strip=u.strip(p,6);
@@ -88,7 +91,7 @@ final class LibraryPage {
             u.flex(bar,u.button("Delete",false,()->confirm(picked)),4).setTextColor(u.color(R.color.danger));
         }else u.flex(tools,u.text("Hold to select",12,u.soft,false),0);
         TextView order=u.action(tools,sorts[m.sort]+"  ▾",this::sortMenu);order.setId(R.id.order);
-        if(list.isEmpty())u.empty(p,R.drawable.ic_search,"No matching videos","Try a different title or platform.","Clear filters",()->{m.search="";m.filter="All";a.show(3);});
+        if(list.isEmpty())u.empty(p,R.drawable.ic_search,"No matching files","Try a different title or platform.","Clear filters",()->{m.search="";m.filter="All";a.show(3);});
         LinearLayout row=null;
         for(int i=0;i<list.size();i++){
             if(i%2==0){row=u.full(p,u.box(true),10);row.setGravity(Gravity.TOP);}
@@ -110,6 +113,11 @@ final class LibraryPage {
         int d=u.dp(7);b.setPadding(d,d,d,d);
         int h=Math.min(195,Math.max(84,(u.width()-78)*9/32));
         FrameLayout image=u.add(b,u.thumb(e,h,true),MATCH_PARENT,u.dp(h),0,0,0);
+        if(e.audioOnly){
+            TextView badge=u.text(" MP3 ",12,u.color(R.color.on_accent),true);
+            badge.setBackground(u.bg(u.violet,5,0));badge.setPadding(u.dp(4),u.dp(3),u.dp(4),u.dp(3));
+            image.addView(badge,new FrameLayout.LayoutParams(WRAP_CONTENT,WRAP_CONTENT,Gravity.START|Gravity.BOTTOM));
+        }
         if(on){
             ImageView check=u.glyph(R.drawable.ic_check,u.violet);check.setBackground(u.bg(u.card,18,0));
             image.addView(check,new FrameLayout.LayoutParams(u.dp(32),u.dp(32),Gravity.START|Gravity.TOP));
@@ -117,7 +125,7 @@ final class LibraryPage {
         u.label(b,e.title,14,9);
         LinearLayout foot=u.full(b,u.box(true),1);
         u.flex(foot,u.text(u.size(e.size)+"  ·  "+u.time(e.duration),12,u.soft,false),0);
-        ImageView more=u.tool(foot,R.drawable.ic_more,"Video options",()->{});
+        ImageView more=u.tool(foot,R.drawable.ic_more,"File options",()->{});
         more.setOnClickListener(v->{
             PopupMenu popup=new PopupMenu(a,v);
             for(String s:new String[]{"Play","Share","Delete","Open Folder"})popup.getMenu().add(s);

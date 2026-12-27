@@ -35,7 +35,7 @@
     <string name="open_video">Play</string>
     <string name="cancel_download">Cancel</string>
     <string name="retry">Retry</string>
-    <string name="cant_open">Could not open this video. Check the file and your video player.</string>
+    <string name="cant_open">Could not open this file. Check the file and your media player.</string>
     <string name="progress_known">%1$d%% · %2$s of %3$s</string>
     <string name="progress_unknown">%1$s downloaded</string>
     <string name="folder_hint">Only download videos you have permission to save.</string>
@@ -48,7 +48,7 @@
     <string name="social_storage">Could not save this video. Check available space and try again.</string>
     <string name="social_label">%1$s video</string>
     <string name="social_progress">Downloading · %1$d%%</string>
-    <string name="social_notify">Video downloads</string>
+    <string name="social_notify">Media downloads</string>
     <string name="social_engine">Video tools could not start on this device.</string>
     <string name="social_ip">The platform blocked this network. ViSave cannot access this video.</string>
     <string name="social_verify">The platform requires verification. Guest download is unavailable.</string>
@@ -68,4 +68,8 @@
     <string name="ready">Ready to download</string>
     <string name="bad_folder">Cannot save in this folder. Choose another location.</string>
     <string name="transfer_lost">Android no longer has this transfer. Try the link again.</string>
+    <string name="mp3_error">Could not convert this audio track to MP3. Try another source.</string>
+    <string name="mp3_encoding">Converting to MP3…</string>
+    <string name="mp3_only">MP3 audio only</string>
+    <string name="full_video">Full video</string>
 </resources>

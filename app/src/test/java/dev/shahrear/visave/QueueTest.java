@@ -36,6 +36,17 @@ public class QueueTest {
         assertEquals(a.id,copy.next().id);
         assertEquals(b.id,copy.rows.get(1).id);
     }
+    @Test public void separateMp3ChoicePersists()throws Exception{
+        Entry video=item("example",1),audio=item("example",1);
+        audio.audioOnly=true;
+        assertFalse(video.same(audio));
+        audio.choices.add(new Entry.Choice("Original","234",203));
+        ObjectMapper mapper=new ObjectMapper();
+        Entry restored=mapper.readValue(mapper.writeValueAsString(audio),Entry.class);
+        assertTrue(restored.audioOnly);
+        restored.choice=1;
+        assertTrue(audio.same(restored));
+    }
     @Test public void libraryFilters(){
         Entry a=item("Flower",1),b=item("Test",1);b.site="Facebook";a.finished=10;b.size=500;
         List<Entry> files=Arrays.asList(a,b);

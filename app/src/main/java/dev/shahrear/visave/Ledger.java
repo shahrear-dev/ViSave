@@ -166,7 +166,7 @@ final class Ledger {
                 e.created=System.currentTimeMillis();
                 e.status=ACTIVE;
                 try{
-                    if(e.source.isEmpty()) e.work=SocialDownload.enqueue(app,e);
+                    if(e.source.isEmpty() || e.audioOnly) e.work=SocialDownload.enqueue(app,e);
                     else {
                         e.dm=Downloads.start(app,e);
                         if(e.dm<0) throw new IOException();
@@ -267,14 +267,16 @@ final class Ledger {
         Data d=job.getOutputData(), p=job.getProgress();
         e.waiting=job.getState()==WorkInfo.State.ENQUEUED;
         e.percent=p.getInt("percent",-1);
+        e.encoding=p.getBoolean("encoding",false);
         e.bytes=p.getLong("bytes",-1);e.total=p.getLong("total",-1);
         e.speed=p.getLong("speed",-1);e.eta=p.getLong("eta",-1);e.estimated=p.getBoolean("estimate",false);
-        if(d.getString("url")!=null)e.url=d.getString("url");
+        if(e.url.isEmpty() && d.getString("url")!=null)e.url=d.getString("url");
         switch(job.getState()){
             case FAILED: end(e,FAIL,d.getString("error"));break;
             case CANCELLED: end(e,CANCEL,"");break;
             case SUCCEEDED:
                 e.uri=d.getString("uri");e.mime=d.getString("mime");
+                e.audioOnly="audio/mpeg".equals(e.mime);
                 if(e.url.isEmpty() && d.getString("name")!=null)e.title=d.getString("name");
                 end(e,DONE,"");break;
             default:break;
